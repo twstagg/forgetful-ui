@@ -115,6 +115,25 @@ Manual prefix contract: with `dist/` served at `/prefix/ui/`, assets load from
 `/prefix/ui/assets/` and API calls use `/prefix/health` and `/prefix/api/v1/...`. No request should
 use the unprefixed `/api/v1` path.
 
+### Serving the bundle from Forgetful
+
+Forgetful itself can host the build. The container image builds this project and ships the output as
+package data, and the server exposes it at `/ui/` when `UI_ENABLED=true` is set. Nothing needs Node
+at runtime: the image only contains the built files.
+
+To try a local build against a local server, build here and point the server at the output:
+
+```bash
+npm run build
+UI_ENABLED=true UI_DIST_DIR="$PWD/dist" python /path/to/forgetful/main.py --transport http
+```
+
+Built asset URLs are relative (`./assets/index-<hash>.js`), so the same `dist/` works at `/ui/` and
+under any deployment prefix the server is mounted behind, and each lazy screen chunk resolves from
+the directory it was loaded from. The server side of this contract, including what a reverse proxy
+must forward and what breaks if the prefix is rewritten, is documented in Forgetful's
+[docs/ui.md](https://github.com/ScottRBK/forgetful/blob/main/docs/ui.md).
+
 ## Behaviour and limits
 
 - Memories show 20 per page. The list uses the server `total`; it does not download everything.
