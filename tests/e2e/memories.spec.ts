@@ -700,7 +700,7 @@ test('preserves sort and filter context through Graph and back', async ({ page }
   await page.goto(`/#/memories/1601?${listQuery}`)
   await expect(page.getByRole('heading', { name: row.title })).toBeVisible()
   await page.getByRole('link', { name: 'Open graph' }).click()
-  await expect(page).toHaveURL(/#\/graph\?memory=1601&/)
+  await expect(page).toHaveURL(/#\/graph\?node=memory_1601&/)
   await expectFilterContext()
   await expect(page.locator('canvas')).toBeVisible()
 
@@ -711,7 +711,7 @@ test('preserves sort and filter context through Graph and back', async ({ page }
   expect(returnedList?.url.searchParams.get('importance_max')).toBe('8')
 
   await page.getByRole('link', { name: 'Open graph' }).click()
-  await expect(page).toHaveURL(/#\/graph\?memory=1601&/)
+  await expect(page).toHaveURL(/#\/graph\?node=memory_1601&/)
 
   for (const depth of ['2', '3', '1']) {
     await page.getByRole('link', { name: `Depth ${depth}` }).click()
@@ -721,7 +721,7 @@ test('preserves sort and filter context through Graph and back', async ({ page }
 
   await page.getByRole('link', { name: 'Overview' }).click()
   await expect(page).toHaveURL(/#\/graph\?/)
-  expect(hashQuery().has('memory')).toBe(false)
+  expect(hashQuery().has('node')).toBe(false)
   await expectFilterContext()
 
   await page.getByRole('link', { name: 'Back to memories' }).click()
