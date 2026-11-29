@@ -1,5 +1,4 @@
-import { useWriteMode } from '../hooks/useWriteMode'
-import { setWriteMode } from '../lib/writeMode'
+import { setWriteMode, useWriteMode } from '../hooks/useWriteMode'
 import { AlertIcon } from './Icons'
 
 /** Reminder shown for as long as write mode is on. */

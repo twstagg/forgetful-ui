@@ -1,6 +1,5 @@
 import type { ConnectionState } from '../hooks/useConnection'
-import { useWriteMode } from '../hooks/useWriteMode'
-import { setWriteMode } from '../lib/writeMode'
+import { setWriteMode, useWriteMode } from '../hooks/useWriteMode'
 import { ConnectionBadge } from './ConnectionBadge'
 
 interface TopbarProps {
