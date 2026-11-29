@@ -69,7 +69,7 @@ afterEach(() => {
 
 // The list can render before capability discovery finishes and the stream opens,
 // so reading the mock immediately after the first row is a race. Wait for the
-// stream to exist before asserting on it.
+// stream to exist before asserting on it. Pattern from twstagg/forgetful-ui@ffd5dca.
 async function waitForStream(eventSource: ReturnType<typeof installEventSourceMock>) {
   await waitFor(() => expect(eventSource.instances.length).toBeGreaterThan(0))
   const source = eventSource.last()
@@ -222,6 +222,39 @@ describe('Timeline live activity stream', () => {
       ),
     )
     await screen.findByText('created memory #902')
+  })
+
+  it('does not trigger catch-up GET on skipped seq numbers when a filter is active', async () => {
+    window.history.replaceState(null, '', '/#/timeline?entity=memory')
+    const eventSource = installEventSourceMock()
+    const requests: URL[] = []
+    installFetchStub([
+      ...connectionRoutes,
+      capabilitiesRoute(true),
+      {
+        match: '/api/v1/activity',
+        handler: (request) => {
+          requests.push(request.url)
+          return jsonResponse({
+            events: [historicalEvent],
+            total: 1,
+            limit: Number(request.url.searchParams.get('limit') ?? 20),
+            offset: Number(request.url.searchParams.get('offset') ?? 0),
+          })
+        },
+      },
+    ])
+
+    render(<App />)
+    await screen.findByText('updated memory #901')
+    const source = await waitForStream(eventSource)
+    expect(source.url).toContain('entity_type=memory')
+    source.dispatch('open')
+    source.dispatch('activity', JSON.stringify({ ...liveEvent, id: 88, seq: 10 }))
+    source.dispatch('activity', JSON.stringify({ ...liveEvent, id: 89, entity_id: 903, seq: 15 }))
+
+    await screen.findByText('created memory #903')
+    expect(requests.filter((url) => url.pathname === '/api/v1/activity')).toHaveLength(1)
   })
 
   it('closes EventSource on unmount', async () => {
