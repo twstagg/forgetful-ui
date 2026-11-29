@@ -1,4 +1,3 @@
-import { useEffect, useState } from 'react'
 import { getEntity, getEntityMemories, getEntityRelationships, listEntities } from '../api/client'
 import {
   ENTITY_TYPE_OPTIONS,
@@ -25,7 +24,7 @@ function projectLabel(projectIds: number[] | null | undefined): string {
 }
 
 function listQueryContext(route: EntitiesRoute) {
-  return { page: route.page, entityType: route.entityType, q: route.q }
+  return { page: route.page, entityType: route.entityType }
 }
 
 function RelatedEntityLink({
@@ -232,44 +231,16 @@ function EntityDetail({
 
 export default function EntitiesScreen({ route }: { route: EntitiesRoute }) {
   const offset = (route.page - 1) * PAGE_SIZE
-  const [nameInput, setNameInput] = useState(route.q ?? '')
-
-  useEffect(() => {
-    setNameInput(route.q ?? '')
-  }, [route.q])
-
-  const list = useApiData(
-    `entities-${route.page}-${route.entityType ?? ''}-${route.q ?? ''}`,
-    (signal) =>
-      listEntities({ entityType: route.entityType, limit: PAGE_SIZE, offset, q: route.q }, signal),
+  const list = useApiData(`entities-${route.page}-${route.entityType ?? ''}`, (signal) =>
+    listEntities({ entityType: route.entityType, limit: PAGE_SIZE, offset }, signal),
   )
 
-  const entities =
-    list.state.status === 'ready' && Array.isArray(list.state.data.entities)
-      ? list.state.data.entities
-      : []
-  const total =
-    list.state.status === 'ready' &&
-    typeof list.state.data.total === 'number' &&
-    Number.isFinite(list.state.data.total)
-      ? list.state.data.total
-      : entities.length
+  const entities = list.state.status === 'ready' ? list.state.data.entities : []
+  const total = list.state.status === 'ready' ? list.state.data.total : 0
   // Names for related entities come from this page's summaries, never a fetch.
   const summaries = new Map(entities.map((entity) => [entity.id, entity]))
   const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE))
   const pages = pageItems(route.page, totalPages)
-
-  function applyNameSearch(): void {
-    const q = nameInput === '' ? null : nameInput
-    navigate(
-      entitiesHref({
-        entityId: route.entityId,
-        page: 1,
-        entityType: route.entityType,
-        q,
-      }),
-    )
-  }
 
   function updateType(entityType: EntityTypeName | null) {
     navigate(
@@ -277,7 +248,6 @@ export default function EntitiesScreen({ route }: { route: EntitiesRoute }) {
         entityId: route.entityId,
         page: 1,
         entityType,
-        q: route.q,
       }),
     )
   }
@@ -295,29 +265,7 @@ export default function EntitiesScreen({ route }: { route: EntitiesRoute }) {
       backHref={entitiesHref(listQueryContext(route))}
       list={
         <>
-          <div className="flex flex-wrap items-end gap-2 border-b border-line px-3 py-2.5">
-            <form
-              className="flex min-w-0 flex-1 items-center gap-1.5 sm:max-w-md"
-              onSubmit={(event) => {
-                event.preventDefault()
-                applyNameSearch()
-              }}
-            >
-              <label htmlFor="entity-name-search" className="sr-only">
-                Search entities by name
-              </label>
-              <input
-                id="entity-name-search"
-                aria-label="Search entities by name"
-                value={nameInput}
-                onChange={(event) => setNameInput(event.target.value)}
-                placeholder="Search name or AKA"
-                className="field min-w-0 flex-1"
-              />
-              <button type="submit" aria-label="Apply search" className="btn-compact">
-                Apply
-              </button>
-            </form>
+          <div className="flex flex-wrap items-center gap-2 border-b border-line px-3 py-2.5">
             <label htmlFor="entity-type-filter" className="sr-only">
               Entity type filter
             </label>
@@ -360,28 +308,20 @@ export default function EntitiesScreen({ route }: { route: EntitiesRoute }) {
                 </p>
                 <p className="mt-3 flex flex-wrap items-center justify-center gap-3">
                   <a
-                    href={entitiesHref({
-                      page: 1,
-                      entityType: route.entityType,
-                      q: route.q,
-                    })}
+                    href={entitiesHref({ page: 1, entityType: route.entityType })}
                     className="font-medium text-teal hover:underline"
                   >
                     First page
                   </a>
                   <a
-                    href={entitiesHref({
-                      page: totalPages,
-                      entityType: route.entityType,
-                      q: route.q,
-                    })}
+                    href={entitiesHref({ page: totalPages, entityType: route.entityType })}
                     className="font-medium text-teal hover:underline"
                   >
                     Last page ({totalPages})
                   </a>
                   {route.entityType !== null && (
                     <a
-                      href={entitiesHref({ page: 1, q: route.q })}
+                      href={entitiesHref({ page: 1 })}
                       className="font-medium text-teal hover:underline"
                     >
                       Clear type filter
@@ -392,11 +332,9 @@ export default function EntitiesScreen({ route }: { route: EntitiesRoute }) {
             ) : (
               <EmptyPanel title="No entities found">
                 <p>
-                  {route.q !== null
-                    ? 'No entities match the current filters.'
-                    : route.entityType !== null
-                      ? 'No entities match the current type filter.'
-                      : 'No entities are available.'}
+                  {route.entityType !== null
+                    ? 'No entities match the current type filter.'
+                    : 'No entities are available.'}
                 </p>
               </EmptyPanel>
             ))}
@@ -451,11 +389,7 @@ export default function EntitiesScreen({ route }: { route: EntitiesRoute }) {
                       ) : (
                         <a
                           key={item}
-                          href={entitiesHref({
-                            page: item,
-                            entityType: route.entityType,
-                            q: route.q,
-                          })}
+                          href={entitiesHref({ page: item, entityType: route.entityType })}
                           aria-label={`Page ${item}`}
                           className="page-link"
                         >
@@ -471,7 +405,6 @@ export default function EntitiesScreen({ route }: { route: EntitiesRoute }) {
                           page: route.page - 1,
                           entityId: route.entityId,
                           entityType: route.entityType,
-                          q: route.q,
                         })}
                         className="btn-compact"
                       >
@@ -490,7 +423,6 @@ export default function EntitiesScreen({ route }: { route: EntitiesRoute }) {
                           page: route.page + 1,
                           entityId: route.entityId,
                           entityType: route.entityType,
-                          q: route.q,
                         })}
                         aria-label="Next page"
                         className="btn-compact"

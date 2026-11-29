@@ -33,8 +33,9 @@ npx playwright test
 ```
 
 Entering the shell installs `node_modules` from `package-lock.json` when it is missing or older
-than the lockfile. Nothing is installed on every entry, and nothing is written outside the store
-except the project's own `node_modules`.
+than the lockfile. It also writes the generated `.pre-commit-config.yaml` into the working tree and
+installs a git hook that runs through Nix. Those two files and `node_modules` are the only things
+it touches; everything else lives in the store.
 
 Two tools need a word of explanation because they do not simply work from `node_modules`:
 

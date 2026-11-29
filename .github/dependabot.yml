@@ -29,6 +29,11 @@ updates:
     directory: "/.github/workflows"
     schedule:
       interval: "weekly"
+    # One pull request per week for the whole action set, for the same reason.
+    groups:
+      github-actions:
+        patterns:
+          - "*"
     open-pull-requests-limit: 5
     commit-message:
       prefix: "chore(deps)"

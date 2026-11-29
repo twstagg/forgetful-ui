@@ -77,6 +77,11 @@
           # checks and the shell use cannot drift from the version npm installs.
           biomeVersion = manifest.devDependencies."@biomejs/biome";
 
+          # The Firefox build Playwright's pinned release expects. One binding
+          # feeds the derivation version, the download path and the install
+          # path, and a check compares it against Playwright's own registry.
+          playwrightFirefoxRevision = "1572";
+
           biome = pkgs.stdenv.mkDerivation {
             pname = "biome";
             version = biomeVersion;
@@ -115,10 +120,10 @@
           # a system that cannot run the generic Linux archive.
           playwrightFirefox = pkgs.stdenv.mkDerivation {
             pname = "playwright-firefox";
-            version = "1572";
+            version = playwrightFirefoxRevision;
 
             src = pkgs.fetchurl {
-              url = "https://cdn.playwright.dev/dbazure/download/playwright/builds/firefox/1572/firefox-ubuntu-24.04.zip";
+              url = "https://cdn.playwright.dev/dbazure/download/playwright/builds/firefox/${playwrightFirefoxRevision}/firefox-ubuntu-24.04.zip";
               hash = "sha256-GJzj4Jxhd2AQq4p8v/qgFrixkU08m1DLWrbQxdtMNo8=";
             };
 
@@ -137,8 +142,8 @@
             unpackPhase = "unzip -q $src";
             buildPhase = ''
               runHook preBuild
-              mkdir -p $out/firefox-1572
-              cp -R firefox $out/firefox-1572/
+              mkdir -p $out/firefox-${playwrightFirefoxRevision}
+              cp -R firefox $out/firefox-${playwrightFirefoxRevision}/
               runHook postBuild
             '';
 
@@ -155,7 +160,7 @@
             nodejs = pkgs.nodejs_24;
             # Browser downloads and binary post-installs are not needed to build,
             # and the project documents installing without them.
-            npmInstallFlags = [ "--ignore-scripts" ];
+            npmFlags = [ "--ignore-scripts" ];
 
             buildPhase = ''
               runHook preBuild
@@ -201,7 +206,7 @@
 
               # The project declares two install scripts (esbuild and the optional
               # macOS fsevents package) and documents installing without them.
-              npmInstallFlags = [ "--ignore-scripts" ];
+              npmFlags = [ "--ignore-scripts" ];
               dontNpmBuild = true;
 
               doCheck = true;
@@ -222,6 +227,39 @@
 
               meta.description = "Runs ${command} for the web UI";
             };
+          # A stale manifest or a Playwright upgrade that moves the browser
+          # revision keeps the other checks green while the dev shell breaks.
+          # This compares the packaged browser with the revision the installed
+          # Playwright actually asks for.
+          playwrightBrowserCheck = pkgs.buildNpmPackage {
+            pname = "forgetful-ui-playwright-browser";
+            inherit version src npmDeps;
+            npmConfigHook = pkgs.importNpmLock.npmConfigHook;
+            nodejs = pkgs.nodejs_24;
+            npmFlags = [ "--ignore-scripts" ];
+            dontNpmBuild = true;
+
+            doCheck = true;
+            checkPhase = ''
+              runHook preCheck
+              expected=$(${pkgs.jq}/bin/jq -r '.browsers[] | select(.name == "firefox") | .revision' node_modules/playwright-core/browsers.json)
+              if [ "$expected" != "${playwrightFirefoxRevision}" ]; then
+                echo "Playwright asks for Firefox build $expected, the flake packages ${playwrightFirefoxRevision}" >&2
+                exit 1
+              fi
+              test -x ${playwrightFirefox}/firefox-${playwrightFirefoxRevision}/firefox/firefox
+              runHook postCheck
+            '';
+
+            installPhase = ''
+              runHook preInstall
+              mkdir -p $out
+              echo "firefox ${playwrightFirefoxRevision} matches the packaged browser" > $out/passstamp
+              runHook postInstall
+            '';
+
+            meta.description = "Checks the packaged Playwright browser against its client";
+          };
         in
         {
           packages = {
@@ -232,8 +270,10 @@
 
           checks = {
             bundle = bundleCheck;
+            lint = nodeCheck "lint" "npm run lint" "export BIOME_BINARY=${biome}/bin/biome";
             typecheck = nodeCheck "typecheck" "npm run typecheck" "";
             unit-tests = nodeCheck "unit-tests" "npm test" "export CI=1";
+            playwright-browser = playwrightBrowserCheck;
           };
 
           devShells.default = pkgs.mkShell {

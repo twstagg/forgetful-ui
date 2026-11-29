@@ -14,6 +14,7 @@ interface ApiOptions {
   projects?: { body: unknown; status?: number }
   memoryDetail?: (id: number) => { body: unknown; status?: number }
   subgraph?: { body: unknown; status?: number }
+  graph?: { body: unknown; status?: number }
 }
 
 interface ApiLog {
@@ -78,6 +79,11 @@ async function installApi(page: Page, options: ApiOptions = {}): Promise<ApiLog[
       await route.fulfill(json(result.body, result.status ?? 200))
       return
     }
+    if (url.pathname === '/api/v1/graph') {
+      const result = options.graph ?? { body: syntheticGraphOverview() }
+      await route.fulfill(json(result.body, result.status ?? 200))
+      return
+    }
     if (url.pathname === '/api/v1/graph/subgraph') {
       const result = options.subgraph ?? { body: syntheticSubgraph() }
       await route.fulfill(json(result.body, result.status ?? 200))
@@ -87,6 +93,44 @@ async function installApi(page: Page, options: ApiOptions = {}): Promise<ApiLog[
   })
 
   return log
+}
+
+function syntheticGraphOverview() {
+  return {
+    nodes: [
+      {
+        id: 'memory_1601',
+        type: 'memory',
+        label: 'Synthetic context memory',
+        data: { id: 1601, importance: 6 },
+      },
+      { id: 'project_7', type: 'project', label: 'Alpha project', data: { id: 7 } },
+    ],
+    edges: [
+      {
+        id: 'memory_1601_project_7',
+        source: 'memory_1601',
+        target: 'project_7',
+        type: 'memory_project',
+      },
+    ],
+    meta: {
+      memory_count: 1,
+      total_memory_count: 1,
+      offset: 0,
+      limit: 100,
+      has_more: false,
+      entity_count: 0,
+      project_count: 1,
+      document_count: 0,
+      code_artifact_count: 0,
+      file_count: 0,
+      skill_count: 0,
+      plan_count: 0,
+      task_count: 0,
+      edge_count: 1,
+    },
+  }
 }
 
 function syntheticSubgraph() {
@@ -700,18 +744,22 @@ test('preserves sort and filter context through Graph and back', async ({ page }
   await page.goto(`/#/memories/1601?${listQuery}`)
   await expect(page.getByRole('heading', { name: row.title })).toBeVisible()
   await page.getByRole('link', { name: 'Open graph' }).click()
-  await expect(page).toHaveURL(/#\/graph\?node=memory_1601&/)
+  await expect(page).toHaveURL(/#\/graph\?memory=1601&/)
   await expectFilterContext()
   await expect(page.locator('canvas')).toBeVisible()
 
+  const listRequestCount = () =>
+    log.filter((entry) => entry.url.pathname === '/api/v1/memories').length
+  const listsBeforeFirstReturn = listRequestCount()
   await page.getByRole('link', { name: 'Back to memory' }).click()
   await expect(page).toHaveURL(/#\/memories\/1601\?/)
   await expectFilterContext()
+  await expect.poll(listRequestCount).toBe(listsBeforeFirstReturn + 1)
   const returnedList = log.filter((entry) => entry.url.pathname === '/api/v1/memories').at(-1)
   expect(returnedList?.url.searchParams.get('importance_max')).toBe('8')
 
   await page.getByRole('link', { name: 'Open graph' }).click()
-  await expect(page).toHaveURL(/#\/graph\?node=memory_1601&/)
+  await expect(page).toHaveURL(/#\/graph\?memory=1601&/)
 
   for (const depth of ['2', '3', '1']) {
     await page.getByRole('link', { name: `Depth ${depth}` }).click()
@@ -721,12 +769,16 @@ test('preserves sort and filter context through Graph and back', async ({ page }
 
   await page.getByRole('link', { name: 'Overview' }).click()
   await expect(page).toHaveURL(/#\/graph\?/)
-  expect(hashQuery().has('node')).toBe(false)
+  expect(hashQuery().has('memory')).toBe(false)
   await expectFilterContext()
+  // The overview must render from a real fixture, not an error state.
+  await expect(page.getByText(/^1 memory ·/)).toBeVisible()
 
+  const listsBeforeSecondReturn = listRequestCount()
   await page.getByRole('link', { name: 'Back to memories' }).click()
   await expect(page).toHaveURL(/#\/memories\?/)
   await expectFilterContext()
+  await expect.poll(listRequestCount).toBe(listsBeforeSecondReturn + 1)
 
   const lastList = log.filter((entry) => entry.url.pathname === '/api/v1/memories').at(-1)
   expect(lastList?.url.searchParams.get('offset')).toBe('20')
@@ -964,83 +1016,4 @@ test('memory search and title sort round-trip through the URL', async ({ page })
   expect(hash).toContain('q=needle')
   expect(hash).toContain('sort=title')
   await expect(page.getByRole('link', { name: 'Synthetic title sort row' })).toBeVisible()
-})
-
-test('write mode stays off until enabled and keeps the draft after a rejected save', async ({
-  page,
-}) => {
-  const detail = {
-    id: 2001,
-    title: 'Synthetic write target',
-    content: 'Original content for the browser test.',
-    context: null,
-    keywords: [],
-    tags: [],
-    importance: 5,
-    created_at: '2026-01-01T00:00:00Z',
-    updated_at: '2026-01-02T00:00:00Z',
-    project_ids: [7],
-    linked_memory_ids: [],
-    document_ids: [],
-    code_artifact_ids: [],
-    file_ids: [],
-    skill_ids: [],
-    is_obsolete: false,
-  }
-  const writes: string[] = []
-
-  await page.route('**/health', (route) =>
-    route.fulfill(json({ status: 'healthy', service: 'Forgetful' })),
-  )
-  await page.route('**/api/v1/**', async (route) => {
-    const url = new URL(route.request().url())
-    const method = route.request().method()
-    if (url.pathname === '/api/v1/auth/info') {
-      await route.fulfill(json({ authEnabled: false, authMode: 'disabled' }))
-      return
-    }
-    if (url.pathname === '/api/v1/projects') {
-      await route.fulfill(
-        json({
-          projects: [{ id: 7, name: 'Synthetic project', project_type: 'development' }],
-          total: 1,
-          limit: 100,
-          offset: 0,
-        }),
-      )
-      return
-    }
-    if (url.pathname === '/api/v1/memories') {
-      await route.fulfill(json({ memories: [detail], total: 1, limit: 20, offset: 0 }))
-      return
-    }
-    if (url.pathname === '/api/v1/memories/2001') {
-      if (method === 'GET') {
-        await route.fulfill(json(detail))
-        return
-      }
-      if (method === 'PUT') {
-        writes.push(route.request().postData() ?? '')
-        await route.fulfill(json({ error: 'Write plugin rejected: missing source' }, 400))
-        return
-      }
-    }
-    await route.fulfill(json({ error: 'unexpected test request' }, 500))
-  })
-
-  await page.goto('/#/memories/2001')
-  await expect(page.getByRole('heading', { name: detail.title })).toBeVisible()
-  await expect(page.getByRole('button', { name: 'Edit memory' })).toHaveCount(0)
-
-  await page.getByRole('button', { name: 'Read-only' }).click()
-  await expect(page.getByText(/Write mode is on/)).toBeVisible()
-  await page.getByRole('button', { name: 'Edit memory' }).click()
-  const content = page.getByLabel('Content')
-  await content.fill('Edited in a browser and rejected.')
-  await page.getByRole('button', { name: 'Save changes' }).click()
-
-  await expect(page.getByRole('alert')).toContainText('Write plugin rejected')
-  await expect(content).toHaveValue('Edited in a browser and rejected.')
-  expect(writes).toHaveLength(1)
-  expect(JSON.parse(writes[0] ?? '{}').content).toBe('Edited in a browser and rejected.')
 })

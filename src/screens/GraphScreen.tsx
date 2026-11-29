@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react'
+import { lazy, Suspense, useEffect, useMemo, useState } from 'react'
 import { ApiError, getGraphOverview, getNodeDetail, getSubgraph, isAbortError } from '../api/client'
 import type {
   GraphNodeRecord,
@@ -11,21 +11,17 @@ import type {
 import { EmptyPanel, ErrorPanel } from '../components/Feedback'
 import { AlertIcon, ArrowLeftIcon, RefreshIcon } from '../components/Icons'
 import { type CapabilityState, featureState } from '../hooks/useCapabilities'
-import { useGraphInspectorClear } from '../hooks/useKeyboardShortcuts'
 import { asString, asStringList, nodeNumber } from '../lib/format'
-import { graphNodeHref } from '../lib/graphNodeLinks'
 import {
   CORE_GRAPH_NODE_TYPES,
   GRAPH_NODE_TYPES,
   isGraphNodeType,
   nodeColorFor,
-  nodeFocusLabel,
   nodeTypeLabel,
   normalizeGraphNodeTypes,
   normalizeHiddenGraphNodeTypes,
-  parseGraphNodeId,
 } from '../lib/graphStyle'
-import type { GraphFocus, GraphRoute, MemoryQuery } from '../router'
+import type { GraphRoute, MemoryQuery } from '../router'
 import { graphHref, memoriesHref, navigate } from '../router'
 
 const GraphCanvas = lazy(() => import('../components/GraphCanvas'))
@@ -81,10 +77,6 @@ const longFields = new Set(['content', 'code', 'description', 'notes', 'context'
 
 function fieldLabel(key: string): string {
   return key.replace(/_/g, ' ').replace(/\b\w/g, (letter) => letter.toUpperCase())
-}
-
-function sentenceCase(value: string): string {
-  return value.charAt(0).toUpperCase() + value.slice(1)
 }
 
 function errorMessage(error: unknown): string {
@@ -512,12 +504,10 @@ function GraphViewBody({
   centerId?: string
   detailState: NodeDetailState
   onRetryDetail: () => void
-  focusHref?: (node: GraphNodeRecord) => string | null
+  focusHref?: (node: GraphNodeRecord) => string
   hiddenEdgeCount?: number
 }) {
   const selectedNode = nodes.find((node) => node.id === selectedId) ?? null
-  const selectedFocusHref = selectedNode && focusHref ? focusHref(selectedNode) : null
-  const resourceLink = selectedNode ? graphNodeHref(selectedNode) : null
   const types = Array.from(new Set(nodes.map((node) => node.type)))
 
   return (
@@ -572,16 +562,9 @@ function GraphViewBody({
                 nodeType={selectedNode.type}
                 onRetry={onRetryDetail}
               />
-              {resourceLink && (
+              {focusHref && selectedNode.type === 'memory' && (
                 <div className="border-t border-line p-3">
-                  <a href={resourceLink.href} className="btn-secondary">
-                    {resourceLink.label}
-                  </a>
-                </div>
-              )}
-              {selectedFocusHref !== null && (
-                <div className="border-t border-line p-3">
-                  <a href={selectedFocusHref} className="btn-secondary">
+                  <a href={focusHref(selectedNode)} className="btn-secondary">
                     Focus neighbourhood
                   </a>
                 </div>
@@ -658,8 +641,6 @@ function OverviewGraphView({
   })
   const [refreshToken, setRefreshToken] = useState(0)
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null)
-  const clearNodeSelection = useCallback(() => setSelectedNodeId(null), [])
-  useGraphInspectorClear(clearNodeSelection)
 
   const capabilityResolved = capabilities.status !== 'loading'
   const effectiveTypes = useMemo(() => {
@@ -987,11 +968,9 @@ function OverviewGraphView({
             onSelect={setSelectedNodeId}
             detailState={detail.state}
             onRetryDetail={detail.retry}
-            focusHref={(node) => {
-              const focus = parseGraphNodeId(node.id)
-              if (focus === null) return null
-              return graphHref({
-                focus,
+            focusHref={(node) =>
+              graphHref({
+                memoryId: nodeNumber(node.id),
                 depth: 1,
                 page: route.page,
                 projectId: route.projectId,
@@ -999,36 +978,34 @@ function OverviewGraphView({
                 hiddenNodeTypes: route.hiddenNodeTypes,
                 ...memoryQueryContext(route),
               })
-            }}
+            }
           />
         ))}
     </div>
   )
 }
 
-function FocusedGraphView({ route, focus }: { route: GraphRoute; focus: GraphFocus }) {
+function FocusedGraphView({ route, memoryId }: { route: GraphRoute; memoryId: number }) {
   const [graphState, setGraphState] = useState<GraphState>({ status: 'loading' })
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null)
-  const clearNodeSelection = useCallback(() => setSelectedNodeId(null), [])
-  useGraphInspectorClear(clearNodeSelection)
   const [refreshToken, setRefreshToken] = useState(0)
-  const centerId = `${focus.type}_${focus.id}`
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: refreshToken triggers a reload
   useEffect(() => {
     const controller = new AbortController()
     let active = true
     setGraphState({ status: 'loading' })
-    getSubgraph({ nodeId: centerId, depth: route.depth, maxNodes: MAX_NODES }, controller.signal)
+    getSubgraph({ memoryId, depth: route.depth, maxNodes: MAX_NODES }, controller.signal)
       .then((data) => {
         if (!active || controller.signal.aborted) return
         if (!Array.isArray(data.nodes) || !Array.isArray(data.edges)) {
           setGraphState({ status: 'error', message: 'The graph response was not valid.' })
           return
         }
+        const center = `memory_${memoryId}`
         setGraphState({ status: 'ready', data })
         setSelectedNodeId((current) =>
-          current && data.nodes.some((node) => node.id === current) ? current : centerId,
+          current && data.nodes.some((node) => node.id === current) ? current : center,
         )
       })
       .catch((error: unknown) => {
@@ -1043,7 +1020,7 @@ function FocusedGraphView({ route, focus }: { route: GraphRoute; focus: GraphFoc
       active = false
       controller.abort()
     }
-  }, [centerId, route.depth, refreshToken])
+  }, [memoryId, route.depth, refreshToken])
 
   const nodes = graphState.status === 'ready' ? graphState.data.nodes : []
   const selectedNode = nodes.find((node) => node.id === selectedNodeId) ?? null
@@ -1055,6 +1032,7 @@ function FocusedGraphView({ route, focus }: { route: GraphRoute; focus: GraphFoc
   }, [graphState])
   const hiddenEdgeCount =
     graphState.status === 'ready' ? graphState.data.edges.length - visibleEdges.length : 0
+  const centerId = `memory_${memoryId}`
   const overviewHref = graphHref({
     page: route.page,
     projectId: route.projectId,
@@ -1069,7 +1047,7 @@ function FocusedGraphView({ route, focus }: { route: GraphRoute; focus: GraphFoc
         <div className="flex flex-wrap items-center gap-2">
           <a
             href={memoriesHref({
-              memoryId: focus.type === 'memory' ? focus.id : null,
+              memoryId,
               page: route.page,
               projectId: route.projectId,
               ...memoryQueryContext(route),
@@ -1077,14 +1055,14 @@ function FocusedGraphView({ route, focus }: { route: GraphRoute; focus: GraphFoc
             className="btn-secondary"
           >
             <ArrowLeftIcon className="h-3.5 w-3.5" />
-            {focus.type === 'memory' ? 'Back to memory' : 'Back to memories'}
+            Back to memory
           </a>
           <a href={overviewHref} className="btn-secondary">
             Overview
           </a>
           <div className="min-w-0">
             <h2 className="truncate text-[13px] font-semibold text-ink">
-              Graph around {nodeFocusLabel(focus.type, focus.id)}
+              Graph around memory #{memoryId}
             </h2>
             <p className="text-[10px] text-muted">
               {graphState.status === 'ready'
@@ -1107,7 +1085,7 @@ function FocusedGraphView({ route, focus }: { route: GraphRoute; focus: GraphFoc
                   <a
                     key={depth}
                     href={graphHref({
-                      focus,
+                      memoryId,
                       depth,
                       page: route.page,
                       projectId: route.projectId,
@@ -1152,12 +1130,9 @@ function FocusedGraphView({ route, focus }: { route: GraphRoute; focus: GraphFoc
 
       {graphState.status === 'missing' && (
         <div className="rounded-md border border-copper/25 bg-copper-soft/60 p-5">
-          <p className="text-[13px] font-semibold text-copper">
-            {nodeTypeLabel(focus.type)} not found
-          </p>
+          <p className="text-[13px] font-semibold text-copper">Memory not found</p>
           <p className="mt-1 text-[12px] text-ink-soft">
-            {sentenceCase(nodeFocusLabel(focus.type, focus.id))} is unavailable, so no graph can be
-            loaded.
+            Memory #{memoryId} is unavailable, so no graph can be loaded.
           </p>
           <a
             href={memoriesHref({
@@ -1218,7 +1193,7 @@ export default function GraphScreen({
   capabilities: CapabilityState
   retryCapabilities: () => void
 }) {
-  if (route.focus === null) {
+  if (route.memoryId === null) {
     return (
       <OverviewGraphView
         route={route}
@@ -1227,5 +1202,5 @@ export default function GraphScreen({
       />
     )
   }
-  return <FocusedGraphView route={route} focus={route.focus} />
+  return <FocusedGraphView route={route} memoryId={route.memoryId} />
 }

@@ -326,7 +326,7 @@ describe('Graph filter context', () => {
 
     const openGraph = screen.getByRole('link', { name: 'Open graph' })
     const openGraphHref = openGraph.getAttribute('href') ?? ''
-    expect(openGraphHref.startsWith('#/graph?node=memory_101&')).toBe(true)
+    expect(openGraphHref.startsWith('#/graph?memory=101&')).toBe(true)
     expectFilterContext(openGraphHref)
 
     const user = userEvent.setup()
@@ -355,14 +355,24 @@ describe('Graph filter context', () => {
     await user.click(await screen.findByRole('button', { name: /Synthetic context row/ }))
     const focus = await screen.findByRole('link', { name: 'Focus neighbourhood' })
     const focusHref = focus.getAttribute('href') ?? ''
-    expect(focusHref.startsWith('#/graph?node=memory_101&')).toBe(true)
+    expect(focusHref.startsWith('#/graph?memory=101&')).toBe(true)
     expectFilterContext(focusHref)
 
+    // The initial page-2 request carries the same filters, so asserting on the
+    // last list request alone would pass even if returning never refetched.
+    const listRequestsBeforeReturn = fetcher.requests.filter(
+      (request) => request.url.pathname === '/api/v1/memories',
+    ).length
     await user.click(screen.getByRole('link', { name: 'Back to memories' }))
     await waitFor(() => {
       expect(window.location.hash.startsWith('#/memories?')).toBe(true)
     })
     expectFilterContext(window.location.hash)
+    await waitFor(() => {
+      expect(
+        fetcher.requests.filter((request) => request.url.pathname === '/api/v1/memories').length,
+      ).toBe(listRequestsBeforeReturn + 1)
+    })
 
     await waitFor(() => {
       expect(memoryRequest(fetcher)?.url.searchParams.get('q')).toBe('teal notes')

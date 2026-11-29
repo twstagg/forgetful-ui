@@ -10,7 +10,8 @@
       "!AGENTS.md",
       "!docs",
       "!.pre-commit-config.yaml",
-      "!result"
+      "!result",
+      "!result-*"
     ]
   },
   "formatter": {
