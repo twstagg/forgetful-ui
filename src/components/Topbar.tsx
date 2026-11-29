@@ -1,4 +1,6 @@
 import type { ConnectionState } from '../hooks/useConnection'
+import { useWriteMode } from '../hooks/useWriteMode'
+import { setWriteMode } from '../lib/writeMode'
 import { ConnectionBadge } from './ConnectionBadge'
 
 interface TopbarProps {
@@ -8,6 +10,7 @@ interface TopbarProps {
 }
 
 export function Topbar({ title, subtitle, connection }: TopbarProps) {
+  const writeMode = useWriteMode()
   return (
     <header
       className={`
@@ -20,14 +23,15 @@ export function Topbar({ title, subtitle, connection }: TopbarProps) {
         <p className="truncate text-[11px] text-muted">{subtitle}</p>
       </div>
       <div className="flex shrink-0 items-center gap-3">
-        <span
-          className={`
-            hidden text-[10px] font-medium uppercase tracking-[0.14em] text-muted
-            sm:inline
-          `}
+        <button
+          type="button"
+          className={`chip ${writeMode ? 'bg-copper-soft text-copper' : 'bg-canvas text-muted'}`}
+          aria-pressed={writeMode}
+          onClick={() => setWriteMode(!writeMode)}
+          title="Writes are off unless explicitly enabled"
         >
-          Read-only
-        </span>
+          {writeMode ? 'Write mode on' : 'Read-only'}
+        </button>
         <ConnectionBadge state={connection} />
       </div>
     </header>

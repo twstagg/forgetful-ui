@@ -1,6 +1,7 @@
 import { lazy, Suspense, useCallback, useEffect } from 'react'
 import { Sidebar } from './components/Sidebar'
 import { Topbar } from './components/Topbar'
+import { WriteModeBanner } from './components/WriteModeBanner'
 import { useCapabilities } from './hooks/useCapabilities'
 import type { ConnectionState } from './hooks/useConnection'
 import { useConnection } from './hooks/useConnection'
@@ -253,6 +254,7 @@ export default function App() {
       <Sidebar route={route} graphHref={graphLink} />
       <div className="flex min-w-0 flex-1 flex-col md:overflow-hidden">
         <Topbar title={details.title} subtitle={details.subtitle} connection={connection} />
+        <WriteModeBanner />
         <main className="min-w-0 flex-1 md:overflow-y-auto">
           {connection.status === 'checking' ? (
             <CheckingPanel />
