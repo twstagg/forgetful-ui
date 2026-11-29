@@ -67,6 +67,7 @@ function DetailPane({
   route,
   onRetry,
   onMemoryChanged,
+  writesAdvertised,
 }: {
   state: DetailState
   projects: ProjectRecord[]
@@ -74,8 +75,9 @@ function DetailPane({
   route: MemoryRoute
   onRetry: () => void
   onMemoryChanged: () => void
+  writesAdvertised: boolean
 }) {
-  const writeMode = useWriteMode()
+  const writeMode = useWriteMode(writesAdvertised)
   const projectNames = useMemo(
     () => new Map(projects.map((project) => [project.id, project.name])),
     [projects],
@@ -261,7 +263,7 @@ function DetailPane({
         <section className="mt-4 space-y-3" aria-label="Write actions">
           <MemoryEditor memory={memory} onSaved={onMemoryChanged} />
           <MemoryLinks memory={memory} onChanged={onMemoryChanged} />
-          <MemoryArchive memory={memory} onArchived={onMemoryChanged} />
+          <MemoryArchive memory={memory} onChanged={onMemoryChanged} />
         </section>
       )}
     </div>
@@ -307,7 +309,13 @@ function SortHeader({
   )
 }
 
-export function MemoriesScreen({ route }: { route: MemoryRoute }) {
+export function MemoriesScreen({
+  route,
+  writesAdvertised,
+}: {
+  route: MemoryRoute
+  writesAdvertised: boolean
+}) {
   const [listState, setListState] = useState<ListState>({ status: 'loading' })
   const [detailState, setDetailState] = useState<DetailState>({ status: 'idle' })
   const projectOptions = useProjectOptions()
@@ -1070,6 +1078,7 @@ export function MemoriesScreen({ route }: { route: MemoryRoute }) {
           route={route}
           onRetry={retry}
           onMemoryChanged={retry}
+          writesAdvertised={writesAdvertised}
         />
       </aside>
     </div>

@@ -1,5 +1,5 @@
-import { useState } from 'react'
-import { markMemoryObsolete } from '../api/client'
+import { useEffect, useState } from 'react'
+import { markMemoryObsolete, restoreMemory } from '../api/client'
 import type { MemoryRecord } from '../api/types'
 import { PluginWarnings, WriteError } from './WriteFeedback'
 
@@ -10,21 +10,35 @@ type ArchiveState =
   | { status: 'archived'; warnings: string[] }
   | { status: 'error'; message: string }
 
+type RestoreState =
+  | { status: 'idle' }
+  | { status: 'restoring' }
+  | { status: 'restored'; warnings: string[] }
+  | { status: 'error'; message: string }
+
 /**
- * Marks a memory obsolete with a reason and an optional superseding memory.
- * The API has no reverse operation, so the confirmation says so rather than
- * implying the archive can be undone from here.
+ * Marks a memory obsolete with a reason and an optional superseding memory, and
+ * restores an archived memory. Both actions change one record, so both refresh
+ * it afterwards rather than guessing what the server did.
  */
 export function MemoryArchive({
   memory,
-  onArchived,
+  onChanged,
 }: {
   memory: MemoryRecord
-  onArchived: () => void
+  onChanged: () => void
 }) {
   const [state, setState] = useState<ArchiveState>({ status: 'idle' })
+  const [restoreState, setRestoreState] = useState<RestoreState>({ status: 'idle' })
   const [reason, setReason] = useState('')
   const [supersededBy, setSupersededBy] = useState('')
+
+  // The refreshed record is the source of truth for whether this memory is
+  // archived, so a confirmation or success state from the other side of the
+  // transition must not survive it.
+  useEffect(() => {
+    if (!memory.is_obsolete) setState({ status: 'idle' })
+  }, [memory.is_obsolete])
 
   async function archive(): Promise<void> {
     const superseded = supersededBy.trim()
@@ -39,13 +53,57 @@ export function MemoryArchive({
             : null,
       })
       setState({ status: 'archived', warnings: result.plugin_warnings ?? [] })
-      onArchived()
+      onChanged()
     } catch (error) {
       setState({
         status: 'error',
         message: error instanceof Error ? error.message : 'The archive failed.',
       })
     }
+  }
+
+  async function restore(): Promise<void> {
+    setRestoreState({ status: 'restoring' })
+    try {
+      const result = await restoreMemory(memory.id)
+      setRestoreState({ status: 'restored', warnings: result.plugin_warnings ?? [] })
+      onChanged()
+    } catch (error) {
+      setRestoreState({
+        status: 'error',
+        message: error instanceof Error ? error.message : 'The restore failed.',
+      })
+    }
+  }
+
+  if (memory.is_obsolete) {
+    const restoring = restoreState.status === 'restoring'
+    return (
+      <div className="rounded border border-line p-3">
+        <p className="text-[11px] leading-relaxed text-ink-soft">
+          This memory is archived. Restoring it clears the obsolete flag and puts it back into lists
+          and graphs.
+        </p>
+        <div className="mt-2 flex items-center gap-2">
+          <button
+            type="button"
+            className="btn-compact"
+            disabled={restoring}
+            onClick={() => void restore()}
+          >
+            {restoring ? 'Restoring…' : 'Restore memory'}
+          </button>
+          {restoreState.status === 'restored' && (
+            <span className="text-[11px] text-teal-ink" role="status">
+              Restored.
+            </span>
+          )}
+        </div>
+        {state.status === 'archived' && <PluginWarnings warnings={state.warnings} />}
+        {restoreState.status === 'error' && <WriteError message={restoreState.message} />}
+        {restoreState.status === 'restored' && <PluginWarnings warnings={restoreState.warnings} />}
+      </div>
+    )
   }
 
   if (state.status === 'idle') {
@@ -63,7 +121,9 @@ export function MemoryArchive({
   if (state.status === 'archived') {
     return (
       <div className="rounded border border-line p-3" role="status">
-        <p className="text-[11px] text-teal-ink">Memory #{memory.id} is marked obsolete.</p>
+        <p className="text-[11px] text-teal-ink">
+          Memory #{memory.id} is marked obsolete. Restore it here while write mode is on.
+        </p>
         <PluginWarnings warnings={state.warnings} />
       </div>
     )
@@ -83,9 +143,8 @@ export function MemoryArchive({
     >
       <p className="text-[12px] font-medium text-danger-ink">Mark memory #{memory.id} obsolete?</p>
       <p className="mt-1 text-[11px] leading-relaxed text-ink-soft">
-        The memory stays in the database and drops out of lists and graphs. This UI cannot undo it:
-        the REST API has no endpoint for restoring an obsolete memory, so reversing it needs another
-        client.
+        The memory stays in the database and drops out of lists and graphs. Restore it from this
+        panel when you need it back.
       </p>
       <label className="mt-2 block text-[11px] font-medium text-ink-soft">
         Reason
@@ -113,7 +172,7 @@ export function MemoryArchive({
           className="btn-compact border border-danger-soft bg-danger-soft text-danger-ink"
           disabled={!canConfirm}
         >
-          {busy ? 'Archiving…' : 'Mark obsolete permanently'}
+          {busy ? 'Archiving…' : 'Mark obsolete'}
         </button>
         <button
           type="button"

@@ -211,6 +211,7 @@ export async function getCapabilities(signal?: AbortSignal): Promise<CapabilityS
     skills: asFlag(capabilities.skills),
     files: asFlag(capabilities.files),
     activityStream: asFlag(capabilities.activity_stream),
+    writes: asFlag(capabilities.writes),
   }
 }
 
@@ -588,6 +589,18 @@ export function markMemoryObsolete(
     'DELETE',
     `${apiRoot()}/memories/${memoryId}`,
     input,
+    signal,
+  )
+}
+
+export function restoreMemory(
+  memoryId: number,
+  signal?: AbortSignal,
+): Promise<{ success: boolean } & WriteWarnings> {
+  return requestJson<{ success: boolean } & WriteWarnings>(
+    'POST',
+    `${apiRoot()}/memories/${memoryId}/restore`,
+    undefined,
     signal,
   )
 }
