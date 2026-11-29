@@ -581,6 +581,8 @@ describe('Entities workflow', () => {
 
   it('preserves q on detail back and related-entity links', async () => {
     window.history.replaceState(null, '', '/#/entities/21?q=acme&page=2')
+    // Entity 30 is not on the loaded page, so the link falls back to an id and
+    // makes no request of its own. Only the search context on the link matters here.
     installFetchStub([
       ...entityContextRoutes(21, {
         relationships: () =>
@@ -596,19 +598,6 @@ describe('Entities workflow', () => {
             total: 1,
           }),
       }),
-      {
-        match: /^\/api\/v1\/entities\/30$/,
-        handler: () =>
-          jsonResponse({
-            id: 30,
-            name: 'Related entity target',
-            entity_type: 'Team',
-            notes: 'Related.',
-            tags: [],
-            aka: [],
-            project_ids: [1],
-          }),
-      },
     ])
 
     render(<App />)
@@ -620,7 +609,7 @@ describe('Entities workflow', () => {
     expect(backLink).toHaveAttribute('href', '#/entities?q=acme&page=2')
 
     const relationLink = await within(screen.getByLabelText('Relationships')).findByRole('link', {
-      name: /Related entity target/,
+      name: /Entity #30/,
     })
     expect(relationLink).toHaveAttribute('href', '#/entities/30?q=acme&page=2')
   })
