@@ -584,7 +584,7 @@ describe('Entities workflow', () => {
     window.history.replaceState(null, '', '/#/entities/21?q=acme&page=2')
     // Entity 30 is not on the loaded page, so the link falls back to an id and
     // makes no request of its own. Only the search context on the link matters here.
-    installFetchStub([
+    const fetcher = installFetchStub([
       ...entityContextRoutes(21, {
         relationships: () =>
           jsonResponse({
@@ -613,6 +613,9 @@ describe('Entities workflow', () => {
       name: /Entity #30/,
     })
     expect(relationLink).toHaveAttribute('href', '#/entities/30?q=acme&page=2')
+    expect(fetcher.requests.some((request) => request.url.pathname === '/api/v1/entities/30')).toBe(
+      false,
+    )
   })
 
   it('shows the filtered empty state when q is set and the list is empty', async () => {
