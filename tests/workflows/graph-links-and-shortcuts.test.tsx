@@ -115,7 +115,7 @@ function focusedGraphStubs(extra: { match: string; handler: () => Response }[] =
 
 describe('Graph node cross-links and Escape', () => {
   it('shows an entity cross-link with the correct hash URL', async () => {
-    window.history.replaceState(null, '', '/#/graph?memory=101')
+    window.history.replaceState(null, '', '/#/graph?node=memory_101')
     focusedGraphStubs()
 
     render(<App />)
@@ -128,7 +128,7 @@ describe('Graph node cross-links and Escape', () => {
   })
 
   it('shows a plan cross-link with the correct hash URL', async () => {
-    window.history.replaceState(null, '', '/#/graph?memory=101')
+    window.history.replaceState(null, '', '/#/graph?node=memory_101')
     const planSubgraph = {
       ...subgraph(),
       nodes: [
@@ -279,7 +279,7 @@ describe('Graph node cross-links and Escape', () => {
   })
 
   it('clears graph node selection when Escape is pressed', async () => {
-    window.history.replaceState(null, '', '/#/graph?memory=101')
+    window.history.replaceState(null, '', '/#/graph?node=memory_101')
     focusedGraphStubs()
 
     render(<App />)

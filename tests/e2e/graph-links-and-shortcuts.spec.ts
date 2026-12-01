@@ -128,7 +128,7 @@ test('graph entity cross-link navigates to Entities', async ({ page }) => {
   page.on('request', (request) => requests.push(request.method()))
   await installReadOnlyApi(page)
 
-  await page.goto('/#/graph?memory=101')
+  await page.goto('/#/graph?node=memory_101')
   await page.getByRole('button', { name: /Synthetic entity/ }).click()
   await expect(page.getByRole('link', { name: 'Open in Entities' })).toHaveAttribute(
     'href',
@@ -142,7 +142,7 @@ test('graph entity cross-link navigates to Entities', async ({ page }) => {
 test('Escape closes graph node detail and / focuses memory search', async ({ page }) => {
   await installReadOnlyApi(page)
 
-  await page.goto('/#/graph?memory=101')
+  await page.goto('/#/graph?node=memory_101')
   await page.getByRole('button', { name: /Synthetic entity/ }).click()
   await expect(page.getByText('Entity detail', { exact: true })).toBeVisible()
 
