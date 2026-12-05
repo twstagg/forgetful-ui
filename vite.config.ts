@@ -5,6 +5,7 @@ import { defineConfig, loadEnv } from 'vite'
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), '')
   const target = (env.FORGETFUL_API_URL || 'http://127.0.0.1:8022').replace(/\/+$/, '')
+  const port = Number(env.FORGETFUL_UI_PORT ?? process.env.FORGETFUL_UI_PORT ?? 5174) || 5174
   const proxy = {
     '/api': { target, changeOrigin: false },
     '/health': { target, changeOrigin: false },
@@ -16,7 +17,7 @@ export default defineConfig(({ mode }) => {
     plugins: [react(), tailwindcss()],
     server: {
       host: '127.0.0.1',
-      port: 5174,
+      port,
       strictPort: true,
       proxy,
     },

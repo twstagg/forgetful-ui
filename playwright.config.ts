@@ -1,4 +1,9 @@
 import { defineConfig, devices } from '@playwright/test'
+import { loadEnv } from 'vite'
+
+const fileEnv = loadEnv(process.env.NODE_ENV || 'development', process.cwd(), '')
+const port = Number(process.env.FORGETFUL_UI_PORT ?? fileEnv.FORGETFUL_UI_PORT ?? 5174) || 5174
+const baseURL = `http://127.0.0.1:${port}`
 
 export default defineConfig({
   testDir: './tests/e2e',
@@ -8,15 +13,15 @@ export default defineConfig({
   reporter: [['list']],
   outputDir: '/tmp/forgetful-ui-playwright-results',
   use: {
-    baseURL: 'http://127.0.0.1:5174',
+    baseURL,
     trace: 'off',
     screenshot: 'off',
     video: 'off',
   },
   webServer: {
     command: 'npm run dev',
-    url: 'http://127.0.0.1:5174',
-    reuseExistingServer: false,
+    url: baseURL,
+    reuseExistingServer: !process.env.CI,
     timeout: 120_000,
   },
   projects: [
