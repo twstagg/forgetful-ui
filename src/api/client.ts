@@ -350,6 +350,58 @@ export function getTask(taskId: number, signal?: AbortSignal): Promise<TaskDetai
   return getJson<TaskDetailRecord>(`${apiRoot()}/tasks/${taskId}`, signal)
 }
 
+export type TaskTransitionResult = TaskDetailRecord & WriteWarnings
+
+/** A state transition the server rejected because the record changed first. */
+export class TaskConflictError extends ApiError {
+  constructor(message: string) {
+    super(message, 409)
+    this.name = 'TaskConflictError'
+  }
+}
+
+export async function transitionTask(
+  taskId: number,
+  state: string,
+  version: number,
+  signal?: AbortSignal,
+): Promise<TaskTransitionResult> {
+  try {
+    return await requestJson<TaskTransitionResult>(
+      'POST',
+      `${apiRoot()}/tasks/${taskId}/transition`,
+      { state, version },
+      signal,
+    )
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 409) {
+      throw new TaskConflictError(error.message)
+    }
+    throw error
+  }
+}
+
+/**
+ * Send a state transition, retrying once on the fresh version after a conflict.
+ * The retry re-reads the record first and never resends a known-stale version;
+ * a second conflict is surfaced instead of looping.
+ */
+export async function transitionTaskWithRetry(
+  taskId: number,
+  state: string,
+  version: number,
+  signal?: AbortSignal,
+): Promise<TaskTransitionResult> {
+  try {
+    return await transitionTask(taskId, state, version, signal)
+  } catch (error) {
+    if (!(error instanceof TaskConflictError)) throw error
+    const fresh = await getTask(taskId, signal)
+    if (typeof fresh.version !== 'number') throw error
+    return transitionTask(taskId, state, fresh.version, signal)
+  }
+}
+
 export function listDocuments(
   params: {
     projectId: number | null
