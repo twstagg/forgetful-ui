@@ -258,6 +258,8 @@ test('does not load graph code or data before the graph is opened', async ({ pag
   await expect(page.locator('canvas')).toBeVisible()
 
   expect(requests.some((url) => url.includes('/api/v1/graph/subgraph'))).toBe(true)
+  const subgraphUrl = requests.find((url) => url.includes('/api/v1/graph/subgraph'))
+  expect(subgraphUrl && new URL(subgraphUrl).searchParams.get('node_types')).toBe('memory,project')
   expect(requests.some((url) => url.includes('GraphScreen') || url.includes('GraphCanvas'))).toBe(
     true,
   )

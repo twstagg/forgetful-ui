@@ -79,6 +79,12 @@ describe('Graph overview route', () => {
     expect(
       fetchStub.requests.some((request) => request.url.pathname === '/api/v1/graph/subgraph'),
     ).toBe(false)
+    // The default overview asks for the core types only, never the server's
+    // include-everything default.
+    const overviewRequest = fetchStub.requests.find(
+      (request) => request.url.pathname === '/api/v1/graph',
+    )
+    expect(overviewRequest?.url.searchParams.get('node_types')).toBe('memory,project')
   })
 
   it('focuses an entity node from the overview', async () => {
@@ -191,6 +197,7 @@ describe('Graph overview route', () => {
     expect(await screen.findByRole('heading', { name: 'Graph around entity #9' })).toBeVisible()
     const subgraph = subgraphRequest(fetcher)
     expect(subgraph?.url.searchParams.get('node_id')).toBe('entity_9')
+    expect(subgraph?.url.searchParams.get('node_types')).toBe('memory,project,entity')
     expect(await screen.findByText('Entity opened from the graph.')).toBeInTheDocument()
   })
 
@@ -205,6 +212,12 @@ describe('Graph overview route', () => {
       expect(subgraphRequest(fetcher)).toBeDefined()
     })
     expect(subgraphRequest(fetcher)?.url.searchParams.get('node_id')).toBe('entity_9')
+    // A bare entity link carries no selected types, so the request adds the
+    // centre type to the core types; the returned neighbours render from it.
+    expect(subgraphRequest(fetcher)?.url.searchParams.get('node_types')).toBe(
+      'memory,project,entity',
+    )
+    expect(await screen.findByRole('button', { name: /Linked memory/ })).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Back to memories' })).toHaveAttribute(
       'href',
       '#/memories',
@@ -226,6 +239,7 @@ describe('Graph overview route', () => {
       expect(subgraphRequest(fetcher)).toBeDefined()
     })
     expect(subgraphRequest(fetcher)?.url.searchParams.get('node_id')).toBe('memory_5')
+    expect(subgraphRequest(fetcher)?.url.searchParams.get('node_types')).toBe('memory,project')
     expect(screen.getByRole('link', { name: 'Back to memory' })).toHaveAttribute(
       'href',
       '#/memories/5',
@@ -622,6 +636,155 @@ describe('Focused graph', () => {
 
     expect(await screen.findByText(/not available on this instance/i)).toBeInTheDocument()
     expect(subgraphRequest(fetcher)).toBeUndefined()
+  })
+
+  it('renders only the requested types from a bare centre link, centre included', async () => {
+    window.history.replaceState(null, '', '/#/graph?node=entity_9')
+    // The stub honours node_types the way the server does, so a request that
+    // omitted the centre type would return no centre and fail this test.
+    const fetcher = installFetchStub([
+      { match: '/health', handler: () => jsonResponse({ status: 'healthy' }) },
+      {
+        match: '/api/v1/auth/info',
+        handler: () => jsonResponse({ authEnabled: false, authMode: 'disabled' }),
+      },
+      {
+        match: '/.well-known',
+        handler: () =>
+          jsonResponse({
+            schema_version: 1,
+            capabilities: { planning: true, skills: true, files: true, activity_stream: false },
+          }),
+      },
+      {
+        match: '/api/v1/graph/subgraph',
+        handler: (request) => {
+          const requested = (request.url.searchParams.get('node_types') ?? '')
+            .split(',')
+            .filter(Boolean)
+          const all = [
+            {
+              id: 'entity_9',
+              type: 'entity',
+              label: 'Honest centre',
+              depth: 0,
+              data: { id: 9, name: 'Honest centre', entity_type: 'System' },
+            },
+            {
+              id: 'memory_5',
+              type: 'memory',
+              label: 'Kept neighbour',
+              depth: 1,
+              data: { id: 5, importance: 4 },
+            },
+            {
+              id: 'document_3',
+              type: 'document',
+              label: 'Excluded document',
+              depth: 1,
+              data: { id: 3, title: 'Excluded document' },
+            },
+          ]
+          const nodes = all.filter((node) => requested.includes(node.type))
+          const ids = new Set(nodes.map((node) => node.id))
+          return jsonResponse({
+            nodes,
+            edges: [
+              {
+                id: 'entity_9_memory_5',
+                source: 'entity_9',
+                target: 'memory_5',
+                type: 'entity_memory',
+              },
+            ].filter((edge) => ids.has(edge.source) && ids.has(edge.target)),
+            meta: {
+              center_node_id: 'entity_9',
+              depth: 1,
+              node_types: requested,
+              max_nodes: 100,
+              edge_count: 1,
+              truncated: false,
+            },
+          })
+        },
+      },
+      {
+        match: '/api/v1/entities/9',
+        handler: () =>
+          jsonResponse({
+            id: 9,
+            name: 'Honest centre',
+            entity_type: 'System',
+            notes: 'Centre detail text.',
+          }),
+      },
+    ])
+
+    render(<App />)
+
+    expect(await screen.findByRole('heading', { name: 'Graph around entity #9' })).toBeVisible()
+    expect(subgraphRequest(fetcher)?.url.searchParams.get('node_types')).toBe(
+      'memory,project,entity',
+    )
+    expect(await screen.findByRole('button', { name: /Kept neighbour/ })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /Excluded document/ })).not.toBeInTheDocument()
+    expect(await screen.findByText('Centre detail text.')).toBeInTheDocument()
+  })
+
+  it('does not request a focused type the instance disables', async () => {
+    window.history.replaceState(null, '', '/#/graph?node=memory_5&types=file')
+    const fetcher = installFetchStub([
+      { match: '/health', handler: () => jsonResponse({ status: 'healthy' }) },
+      {
+        match: '/api/v1/auth/info',
+        handler: () => jsonResponse({ authEnabled: false, authMode: 'disabled' }),
+      },
+      {
+        match: '/.well-known',
+        handler: () =>
+          jsonResponse({
+            schema_version: 1,
+            capabilities: { planning: true, skills: true, files: false, activity_stream: false },
+          }),
+      },
+      {
+        match: '/api/v1/graph/subgraph',
+        handler: () =>
+          jsonResponse({
+            nodes: [
+              {
+                id: 'memory_5',
+                type: 'memory',
+                label: 'Scoped centre',
+                depth: 0,
+                data: { id: 5, importance: 4 },
+              },
+            ],
+            edges: [],
+            meta: {
+              center_node_id: 'memory_5',
+              depth: 1,
+              node_types: ['memory', 'project'],
+              max_nodes: 100,
+              edge_count: 0,
+              truncated: false,
+            },
+          }),
+      },
+      {
+        match: '/api/v1/memories/5',
+        handler: () =>
+          jsonResponse({ id: 5, title: 'Scoped centre', content: 'Content.', importance: 4 }),
+      },
+    ])
+
+    render(<App />)
+
+    expect(await screen.findByRole('heading', { name: 'Graph around memory #5' })).toBeVisible()
+    await waitFor(() => {
+      expect(subgraphRequest(fetcher)?.url.searchParams.get('node_types')).toBe('memory,project')
+    })
+    expect(await screen.findByRole('button', { name: /Scoped centre/ })).toBeInTheDocument()
   })
 
   it('fails when the response does not include the centre', async () => {

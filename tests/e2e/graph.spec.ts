@@ -2198,6 +2198,7 @@ test('focuses an entity node from the overview', async ({ page }) => {
   await expect(page.locator('canvas')).toBeVisible({ timeout: 15_000 })
   const subgraph = requests.find((url) => url.pathname === '/api/v1/graph/subgraph')
   expect(subgraph?.searchParams.get('node_id')).toBe('entity_9')
+  expect(subgraph?.searchParams.get('node_types')).toBe('memory,project,entity')
   await expect(page.getByRole('link', { name: 'Back to memories' })).toHaveAttribute(
     'href',
     '#/memories',
@@ -3213,7 +3214,20 @@ test('opens a selected memory graph, shows a real canvas and node details', asyn
       return
     }
     if (url.pathname === '/api/v1/graph/subgraph') {
-      await route.fulfill(json(subgraph))
+      const requested = (url.searchParams.get('node_types') ?? '').split(',').filter(Boolean)
+      const nodes =
+        requested.length === 0
+          ? subgraph.nodes
+          : subgraph.nodes.filter(
+              (node) => requested.includes(node.type) || node.id === 'memory_101',
+            )
+      await route.fulfill(
+        json({
+          ...subgraph,
+          nodes,
+          meta: { ...subgraph.meta, node_types: requested },
+        }),
+      )
       return
     }
     if (url.pathname === '/api/v1/entities/9') {
@@ -3250,16 +3264,16 @@ test('opens a selected memory graph, shows a real canvas and node details', asyn
   await expect(page.locator('canvas')).toBeVisible()
   await expect(page.getByRole('button', { name: /Synthetic project/ })).toBeVisible()
   await expect(
-    page.getByText(/1 edge hidden because an endpoint is outside this view/),
+    page.getByText(/2 edges hidden because an endpoint is outside this view/),
   ).toBeVisible()
 
   await page.getByRole('button', { name: /Synthetic project/ }).click()
   await expect(page.getByText('Project detail', { exact: true })).toBeVisible()
   await expect(page.getByText('Synthetic project detail.')).toBeVisible()
 
-  await page.getByRole('button', { name: /Synthetic entity/ }).click()
-  await expect(page.getByText('Entity detail', { exact: true })).toBeVisible()
-  await expect(page.getByText('Synthetic entity notes.')).toBeVisible()
+  // node_types=memory,project was requested, so the entity neighbour is not
+  // part of this memory-centred response.
+  await expect(page.getByRole('button', { name: /Synthetic entity/ })).toHaveCount(0)
 
   await page.getByRole('link', { name: 'Depth 2' }).click()
   await expect(page).toHaveURL(/depth=2/)
@@ -3269,7 +3283,7 @@ test('opens a selected memory graph, shows a real canvas and node details', asyn
   expect(graphRequests.at(-1)?.url).toContain('node_id=memory_101')
   expect(graphRequests.at(-1)?.url).toContain('depth=2')
   expect(graphRequests.at(-1)?.url).toContain('max_nodes=100')
-  expect(graphRequests.at(-1)?.url).not.toContain('node_types=')
+  expect(graphRequests.at(-1)?.url).toContain('node_types=memory%2Cproject')
   expect(requests.every((request) => request.method === 'GET')).toBe(true)
 })
 

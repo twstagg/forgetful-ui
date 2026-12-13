@@ -160,7 +160,7 @@ export function getGraphOverview(
 }
 
 export function getSubgraph(
-  params: { nodeId: string; depth: number; maxNodes: number },
+  params: { nodeId: string; depth: number; maxNodes: number; nodeTypes: GraphNodeType[] },
   signal?: AbortSignal,
 ): Promise<SubgraphResponse> {
   const query = new URLSearchParams({
@@ -168,6 +168,10 @@ export function getSubgraph(
     depth: String(params.depth),
     max_nodes: String(params.maxNodes),
   })
+  // Callers pass the types their screen renders. Omitting node_types would
+  // make the server return every available type within depth/max_nodes.
+  const nodeTypes = params.nodeTypes.join(',')
+  if (nodeTypes !== '') query.set('node_types', nodeTypes)
   return getJson<SubgraphResponse>(`${apiRoot()}/graph/subgraph?${query.toString()}`, signal)
 }
 

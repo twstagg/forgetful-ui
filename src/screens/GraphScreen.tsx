@@ -650,6 +650,10 @@ function OverviewGraphView({
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null)
 
   const capabilityResolved = capabilities.status !== 'loading'
+  // The overview requests exactly the types selected in the hash: core
+  // memory,project by default, plus any opt-in the reader checked. It asks
+  // for every type only when every type has been checked, and never relies
+  // on the server's include-everything default.
   const effectiveTypes = useMemo(() => {
     let types = normalizeGraphNodeTypes(route.nodeTypes)
     types = types.filter((type) => !typeDisabledByCapability(type, capabilities))
@@ -1066,11 +1070,29 @@ function UnavailableFocusPanel({
   )
 }
 
-function FocusedGraphView({ route, focus }: { route: GraphRoute; focus: GraphFocus }) {
+function FocusedGraphView({
+  route,
+  focus,
+  capabilities,
+}: {
+  route: GraphRoute
+  focus: GraphFocus
+  capabilities: CapabilityState
+}) {
   const [graphState, setGraphState] = useState<GraphState>({ status: 'loading' })
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null)
   const [refreshToken, setRefreshToken] = useState(0)
   const centerId = `${focus.type}_${focus.id}`
+  // The focused view requests the types selected in the hash, which the
+  // Focus neighbourhood and depth links carry through, plus the centre type
+  // so a bare `node=` link still renders its centre. Overview `hide`
+  // visibility is not applied here. Capability-disabled types are excluded
+  // because the server rejects a request naming one.
+  const subgraphNodeTypes = useMemo(() => {
+    const types = normalizeGraphNodeTypes([...route.nodeTypes, focus.type])
+    return types.filter((type) => !typeDisabledByCapability(type, capabilities))
+  }, [route.nodeTypes, focus.type, capabilities])
+  const subgraphTypeKey = subgraphNodeTypes.join(',')
 
   // A different centre is a different neighbourhood. Keeping the old selection
   // because the new centre happens to contain that node shows one record under
@@ -1086,7 +1108,10 @@ function FocusedGraphView({ route, focus }: { route: GraphRoute; focus: GraphFoc
     const controller = new AbortController()
     let active = true
     setGraphState({ status: 'loading' })
-    getSubgraph({ nodeId: centerId, depth: route.depth, maxNodes: MAX_NODES }, controller.signal)
+    getSubgraph(
+      { nodeId: centerId, depth: route.depth, maxNodes: MAX_NODES, nodeTypes: subgraphNodeTypes },
+      controller.signal,
+    )
       .then((data) => {
         if (!active || controller.signal.aborted) return
         if (!Array.isArray(data.nodes) || !Array.isArray(data.edges)) {
@@ -1117,7 +1142,7 @@ function FocusedGraphView({ route, focus }: { route: GraphRoute; focus: GraphFoc
       active = false
       controller.abort()
     }
-  }, [centerId, route.depth, refreshToken])
+  }, [centerId, route.depth, refreshToken, subgraphTypeKey])
 
   const nodes = graphState.status === 'ready' ? graphState.data.nodes : []
   const selectedNode = nodes.find((node) => node.id === selectedNodeId) ?? null
@@ -1312,5 +1337,5 @@ export default function GraphScreen({
       />
     )
   }
-  return <FocusedGraphView route={route} focus={route.focus} />
+  return <FocusedGraphView route={route} focus={route.focus} capabilities={capabilities} />
 }

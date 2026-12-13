@@ -209,7 +209,13 @@ use the unprefixed `/api/v1` path.
 - A focused view is available for any node the server accepts as a subgraph centre: a memory
   through its Open graph link, any other node through Focus neighbourhood in the overview. It
   requests depth 1-3 and at most 100 nodes, with Back to Memories context and an explicit Overview
-  link. Selecting a node in the overview opens detail only; Focus neighbourhood is explicit.
+  link. Selecting a node in the overview opens detail only; Focus neighbourhood is explicit. The
+  subgraph request sends explicit `node_types`: the types selected in the hash plus the centre
+  type (a bare memory link sends `memory,project`; a bare entity link adds `entity`), excluding
+  capability-disabled types, rather than the server's all-types subgraph default. On a measured
+  live instance, an all-types `GET /api/v1/graph` payload was 1,488,320 bytes (2,879 nodes,
+  3,628 edges), against 1,085 bytes for `node_types=memory` and 484,451 bytes for
+  `node_types=memory,plan,task`.
 - The graph library and graph code are loaded in separate chunks. Opening Memories or other
   pages does not request them.
 - Network failures are shown as failures. A 404 memory is shown as unavailable.

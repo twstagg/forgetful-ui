@@ -51,7 +51,7 @@ describe('API client', () => {
     expect(apiRoot('/prefix/ui/')).toBe('/prefix/api/v1')
   })
 
-  it('requests a bounded subgraph without optional node types', async () => {
+  it('requests a bounded subgraph with explicit node types', async () => {
     const fetcher = installFetchStub([
       {
         match: '/api/v1/graph/subgraph',
@@ -62,7 +62,7 @@ describe('API client', () => {
             meta: {
               center_node_id: 'memory_42',
               depth: 2,
-              node_types: [],
+              node_types: ['memory', 'project'],
               max_nodes: 100,
               edge_count: 0,
               truncated: false,
@@ -71,12 +71,17 @@ describe('API client', () => {
       },
     ])
 
-    await getSubgraph({ nodeId: 'memory_42', depth: 2, maxNodes: 100 })
+    await getSubgraph({
+      nodeId: 'memory_42',
+      depth: 2,
+      maxNodes: 100,
+      nodeTypes: ['memory', 'project'],
+    })
     const request = fetcher.requests[0]
     expect(request?.url.searchParams.get('node_id')).toBe('memory_42')
     expect(request?.url.searchParams.get('depth')).toBe('2')
     expect(request?.url.searchParams.get('max_nodes')).toBe('100')
-    expect(request?.url.searchParams.has('node_types')).toBe(false)
+    expect(request?.url.searchParams.get('node_types')).toBe('memory,project')
   })
 
   it.each<[GraphNodeType, number, string]>([
