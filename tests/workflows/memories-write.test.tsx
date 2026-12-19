@@ -916,7 +916,10 @@ describe('Write mode', () => {
     await openDetail(fetcher)
 
     expect((await screen.findAllByText(/Linked memory title 12/)).length).toBeGreaterThanOrEqual(1)
-    expect(screen.getByText('#12')).toBeInTheDocument()
+    // With the resolved-title chips request merged, the secondary id legitimately appears
+    // twice on this screen, once in the read-only chip list and once in the write panel's
+    // linked rows, so the singular query is ambiguous rather than wrong.
+    expect(screen.getAllByText('#12').length).toBeGreaterThanOrEqual(1)
     expect(screen.queryByText('Memory #12')).not.toBeInTheDocument()
     expect(
       fetcher.requests.filter((r) => r.url.pathname === '/api/v1/memories/resolve'),
