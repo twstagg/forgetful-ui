@@ -313,7 +313,11 @@ export default function App() {
             </Suspense>
           ) : route.kind === 'sessions' ? (
             <Suspense fallback={<ScreenFallback />}>
-              <SessionsScreen route={route} capabilities={capabilities.state} />
+              <SessionsScreen
+                route={route}
+                capabilities={capabilities.state}
+                writesAdvertised={writesAdvertised}
+              />
             </Suspense>
           ) : route.kind === 'search' ? (
             <Suspense fallback={<ScreenFallback />}>
