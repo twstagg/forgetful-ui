@@ -916,7 +916,9 @@ describe('Write mode', () => {
     await openDetail(fetcher)
 
     expect((await screen.findAllByText(/Linked memory title 12/)).length).toBeGreaterThanOrEqual(1)
-    expect(screen.getByText('#12')).toBeInTheDocument()
+    // Both link panels show the id secondarily now: the read-only chip list
+    // (aria-hidden #id) and the write panel's linked list (title + #id).
+    expect(screen.getAllByText('#12').length).toBeGreaterThanOrEqual(1)
     expect(screen.queryByText('Memory #12')).not.toBeInTheDocument()
     expect(
       fetcher.requests.filter((r) => r.url.pathname === '/api/v1/memories/resolve'),
