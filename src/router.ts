@@ -124,6 +124,12 @@ export interface SessionsRoute {
   page: number
 }
 
+export interface SessionsRoute {
+  kind: 'sessions'
+  sessionId: number | null
+  page: number
+}
+
 export interface TimelineRoute {
   kind: 'timeline'
   page: number
@@ -438,6 +444,15 @@ export function parseRoute(hash: string): AppRoute {
       page: positiveInt(params.get('page'), 1),
       entityType: parseEntityTypeName(textParam(params, 'type')),
       q: q === null || q === '' ? null : q,
+    }
+  }
+
+  if (first === 'sessions' && segments.length <= 2) {
+    const params = paramsOf(query)
+    return {
+      kind: 'sessions',
+      sessionId: segments[1] ? optionalPositiveInt(segments[1]) : null,
+      page: positiveInt(params.get('page'), 1),
     }
   }
 
