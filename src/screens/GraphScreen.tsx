@@ -80,7 +80,30 @@ function graphRouteHref(
 
 const MAX_NODES = 100
 const OVERVIEW_PAGE_SIZE = 100
+// Fallback only, for servers that send no truncation signal in meta: the
+// notice fires when a page reports at least this many entities. The copy
+// never names this number, so a server-side limit change cannot make the
+// interface lie about the ceiling it was actually given.
 const ENTITY_CAP = 10_000
+
+/**
+ * Whether this overview page's meta says the entity collection was cut.
+ * `collection_limits` is authoritative when present (including an explicit
+ * not-truncated); a bare top-level `truncated` is next; an absent signal
+ * returns null so the caller can fall back to the count threshold.
+ */
+function entityTruncatedFromMeta(meta: GraphOverviewMeta): boolean | null {
+  const limits = meta.collection_limits
+  if (limits && typeof limits === 'object') {
+    if (limits.truncated === true) {
+      const types = limits.truncated_types
+      return !Array.isArray(types) || types.length === 0 || types.includes('entity')
+    }
+    if (limits.truncated === false) return false
+  }
+  if (typeof meta.truncated === 'boolean') return meta.truncated
+  return null
+}
 const DETAIL_SKELETON = ['one', 'two', 'three', 'four', 'five'] as const
 const OPTIONAL_GRAPH_TYPES = GRAPH_NODE_TYPES.filter(
   (type) => !CORE_GRAPH_NODE_TYPES.includes(type),
@@ -365,6 +388,7 @@ interface OverviewData {
   loadedMemories: number
   pages: number
   maxEntityCount: number
+  entityTruncated: boolean | null
 }
 
 interface OverviewProgress {
@@ -394,6 +418,7 @@ async function loadGraphOverview(
   let pages = 0
   let totalMemories = 0
   let maxEntityCount = 0
+  let entityTruncated: boolean | null = null
 
   for (;;) {
     const response = await getGraphOverview(
@@ -444,6 +469,10 @@ async function loadGraphOverview(
     }
     pages += 1
     maxEntityCount = Math.max(maxEntityCount, graphNumber(meta.entity_count) ?? 0)
+    const truncatedSignal = entityTruncatedFromMeta(meta)
+    if (truncatedSignal !== null) {
+      entityTruncated = (entityTruncated ?? false) || truncatedSignal
+    }
     onProgress({
       loadedMemories: seenMemoryIds.size,
       totalMemories,
@@ -474,6 +503,7 @@ async function loadGraphOverview(
     loadedMemories: seenMemoryIds.size,
     pages,
     maxEntityCount,
+    entityTruncated,
   }
 }
 
@@ -924,7 +954,8 @@ function OverviewGraphView({
   const projectCount = display.nodes.filter((node) => node.type === 'project').length
   const unavailableSelectedTypes = route.nodeTypes.filter((type) => !effectiveTypes.includes(type))
   const entityCapped =
-    effectiveTypes.includes('entity') && (rawData?.maxEntityCount ?? 0) >= ENTITY_CAP
+    effectiveTypes.includes('entity') &&
+    (rawData?.entityTruncated ?? (rawData?.maxEntityCount ?? 0) >= ENTITY_CAP)
 
   function updateRoute(params: {
     nodeTypes?: GraphNodeType[]
@@ -1108,7 +1139,7 @@ function OverviewGraphView({
         )}
         {entityCapped && (
           <p className="mt-1 text-[10px] text-warn-ink">
-            Entity results are capped at 10,000 by the API; some entities may be missing.
+            Entity results are capped by the API; some entities may be missing.
           </p>
         )}
         {capabilities.status === 'unknown' && (
