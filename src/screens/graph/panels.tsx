@@ -416,101 +416,104 @@ export function BrowserPanel({
     }
   }, [routeKey])
 
-  switch (collection) {
-    case 'search':
-      return (
-        <SearchPanel
-          route={route}
-          forgetfulVersion={forgetfulVersion}
-          onSelectResult={onSelectNodeRequest}
-        />
-      )
-    case 'memories':
-      return (
-        <MemoriesScreen
-          listOnly
-          route={resolvedRoute as MemoryRoute}
-          writesAdvertised={writesAdvertised}
-          onRecordCreated={onRecordCreated}
-        />
-      )
-    case 'projects':
-      return (
-        <ProjectsScreen
-          listOnly
-          route={resolvedRoute as ProjectsRoute}
-          writesAdvertised={writesAdvertised}
-          onRecordCreated={onRecordCreated}
-        />
-      )
-    case 'documents':
-      return (
-        <DocumentsScreen
-          listOnly
-          route={resolvedRoute as DocumentsRoute}
-          writesAdvertised={writesAdvertised}
-          onRecordCreated={onRecordCreated}
-        />
-      )
-    case 'code':
-      return (
-        <CodeScreen
-          listOnly
-          route={resolvedRoute as CodeRoute}
-          writesAdvertised={writesAdvertised}
-          onRecordCreated={onRecordCreated}
-        />
-      )
-    case 'files':
-      return (
-        <FilesScreen
-          listOnly
-          route={resolvedRoute as FilesRoute}
-          capabilities={capabilities}
-          retryCapabilities={retryCapabilities}
-          writesAdvertised={writesAdvertised}
-          onRecordCreated={onRecordCreated}
-        />
-      )
-    case 'skills':
-      return (
-        <SkillsScreen
-          listOnly
-          route={resolvedRoute as SkillsRoute}
-          capabilities={capabilities}
-          retryCapabilities={retryCapabilities}
-          writesAdvertised={writesAdvertised}
-          onRecordCreated={onRecordCreated}
-        />
-      )
-    case 'entities':
-      return (
-        <EntitiesScreen
-          onListSummaries={onEntitySummaries}
-          listOnly
-          route={resolvedRoute as EntitiesRoute}
-          writesAdvertised={writesAdvertised}
-          onRecordCreated={onRecordCreated}
-        />
-      )
-    case 'sessions':
-      return (
-        <SessionsScreen
-          listOnly
-          route={resolvedRoute as SessionsRoute}
-          capabilities={capabilities}
-          writesAdvertised={writesAdvertised}
-        />
-      )
-    case 'plans':
-      return (
-        <PlansScreen
-          route={resolvedRoute as PlansRoute}
-          capabilities={capabilities}
-          retryCapabilities={retryCapabilities}
-          writesAdvertised={writesAdvertised}
-          onRecordCreated={onRecordCreated}
-        />
-      )
-  }
+  const hosted = (() => {
+    switch (collection) {
+      case 'search':
+        return (
+          <SearchPanel
+            route={route}
+            forgetfulVersion={forgetfulVersion}
+            onSelectResult={onSelectNodeRequest}
+          />
+        )
+      case 'memories':
+        return (
+          <MemoriesScreen
+            listOnly
+            route={resolvedRoute as MemoryRoute}
+            writesAdvertised={writesAdvertised}
+            onRecordCreated={onRecordCreated}
+          />
+        )
+      case 'projects':
+        return (
+          <ProjectsScreen
+            listOnly
+            route={resolvedRoute as ProjectsRoute}
+            writesAdvertised={writesAdvertised}
+            onRecordCreated={onRecordCreated}
+          />
+        )
+      case 'documents':
+        return (
+          <DocumentsScreen
+            listOnly
+            route={resolvedRoute as DocumentsRoute}
+            writesAdvertised={writesAdvertised}
+            onRecordCreated={onRecordCreated}
+          />
+        )
+      case 'code':
+        return (
+          <CodeScreen
+            listOnly
+            route={resolvedRoute as CodeRoute}
+            writesAdvertised={writesAdvertised}
+            onRecordCreated={onRecordCreated}
+          />
+        )
+      case 'files':
+        return (
+          <FilesScreen
+            listOnly
+            route={resolvedRoute as FilesRoute}
+            capabilities={capabilities}
+            retryCapabilities={retryCapabilities}
+            writesAdvertised={writesAdvertised}
+            onRecordCreated={onRecordCreated}
+          />
+        )
+      case 'skills':
+        return (
+          <SkillsScreen
+            listOnly
+            route={resolvedRoute as SkillsRoute}
+            capabilities={capabilities}
+            retryCapabilities={retryCapabilities}
+            writesAdvertised={writesAdvertised}
+            onRecordCreated={onRecordCreated}
+          />
+        )
+      case 'entities':
+        return (
+          <EntitiesScreen
+            onListSummaries={onEntitySummaries}
+            listOnly
+            route={resolvedRoute as EntitiesRoute}
+            writesAdvertised={writesAdvertised}
+            onRecordCreated={onRecordCreated}
+          />
+        )
+      case 'sessions':
+        return (
+          <SessionsScreen
+            listOnly
+            route={resolvedRoute as SessionsRoute}
+            capabilities={capabilities}
+            writesAdvertised={writesAdvertised}
+          />
+        )
+      case 'plans':
+        return (
+          <PlansScreen
+            route={resolvedRoute as PlansRoute}
+            capabilities={capabilities}
+            retryCapabilities={retryCapabilities}
+            writesAdvertised={writesAdvertised}
+            onRecordCreated={onRecordCreated}
+          />
+        )
+    }
+  })()
+  return <div className="graph-browser-panel">{hosted}</div>
 }
