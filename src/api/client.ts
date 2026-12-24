@@ -443,6 +443,11 @@ export function getGraphOverview(
      * cluster can turn it off, which the shared URL records.
      */
     crossPageEdges?: boolean
+    /** Opt-in compact projection (servers that know it answer one
+     *  bounded whole-graph response; older servers ignore these
+     *  params and answer paginated — callers must check meta). */
+    projection?: 'compact'
+    maxNodes?: number
   },
   signal?: AbortSignal,
 ): Promise<GraphOverviewResponse> {
@@ -455,6 +460,8 @@ export function getGraphOverview(
       sort_by: 'created_at',
       sort_order: 'asc',
       cross_page_edges: params.crossPageEdges === false ? 'false' : 'true',
+      projection: params.projection,
+      max_nodes: params.maxNodes,
     }),
     signal,
   )
