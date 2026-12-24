@@ -408,7 +408,7 @@ export default function TimelineScreen({ route }: { route: TimelineRoute }) {
       <section className="panel-raised overflow-hidden">
         <div className="flex flex-wrap items-center gap-2 border-b border-line px-3 py-2.5 sm:px-4">
           <h2 className="text-[11px] font-semibold uppercase tracking-[0.12em] text-muted">
-            Activity history
+            Activity Stream
           </h2>
           <label htmlFor="timeline-entity-filter" className="sr-only">
             Entity type filter
