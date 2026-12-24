@@ -608,7 +608,7 @@ test('dashboard address lands on the graph with status folded in', async ({ page
   await expect(page.getByRole('region', { name: 'Graph canvas' })).toBeVisible()
   await expect(page.getByRole('button', { name: /Connection state: Connected/ })).toBeVisible()
   await expect(page.getByText(/Workspace status:/)).toBeVisible()
-  expect(requests.some((url) => url.pathname === '/api/v1/graph')).toBe(true)
+  await expect.poll(() => requests.some((url) => url.pathname === '/api/v1/graph')).toBe(true)
 })
 
 test('projects uses bounded server pages and preserves page context', async ({ page }) => {
@@ -934,7 +934,12 @@ test('projects supports filters, detail and project memory link', async ({ page 
   const requests = await installBaseApi(page, { projects: [syntheticProject] })
 
   await page.goto('/#/graph?browser=projects')
-  await expect(page.getByRole('heading', { name: 'Projects' })).toBeVisible()
+  await expect(
+    page
+      .getByRole('complementary', { name: 'Collections dock' })
+      .getByText('Projects', { exact: true })
+      .first(),
+  ).toBeVisible()
   await page.getByRole('link', { name: /Synthetic project/ }).click()
 
   await expect(page.getByText('Synthetic project description.').first()).toBeVisible()
@@ -980,7 +985,12 @@ test('plans filters open an active plan board and return with filters', async ({
   })
 
   await page.goto('/#/graph?browser=plans')
-  await expect(page.getByRole('heading', { name: 'Plans', level: 2 })).toBeVisible()
+  await expect(
+    page
+      .getByRole('complementary', { name: 'Collections dock' })
+      .getByText('Plans', { exact: true })
+      .first(),
+  ).toBeVisible()
   const statusRequestPromise = page.waitForRequest((request) => {
     const url = new URL(request.url())
     return url.pathname === '/api/v1/plans' && url.searchParams.get('status') === 'active'
@@ -1039,7 +1049,12 @@ test('plans filters open an active plan board and return with filters', async ({
   await expect(page).toHaveURL(
     /#\/graph\?node=plan_55&project=1&browser=plans&browserId=55&planStatus=active$/,
   )
-  await expect(page.getByRole('heading', { name: 'Plans', level: 2 })).toBeVisible()
+  await expect(
+    page
+      .getByRole('complementary', { name: 'Collections dock' })
+      .getByText('Plans', { exact: true })
+      .first(),
+  ).toBeVisible()
   await expect(page.getByLabel('Project filter', { exact: true })).toHaveValue('1')
   await expect(page.getByLabel('Plan status filter')).toHaveValue('active')
   await expect(page.getByRole('link', { name: /Synthetic plan/ })).toBeVisible()
@@ -1080,7 +1095,11 @@ test('plan board shows five states, blocked badge and summary cards only', async
   await expect(header.getByText('active', { exact: true })).toBeVisible()
   await expect(page.getByRole('button', { name: 'Close Plan detail panel' })).toBeVisible()
   // One left surface: the plans browser is not mounted behind the detail.
-  await expect(page.getByRole('heading', { name: 'Plans', level: 2 })).toHaveCount(0)
+  await expect(
+    page
+      .getByRole('complementary', { name: 'Collections dock' })
+      .getByText('Plans', { exact: true }),
+  ).toHaveCount(0)
 
   const states = [
     ['To do', 'Synthetic to do task'],
@@ -2027,7 +2046,12 @@ test('documents filters and renders content as inert text', async ({ page }) => 
   })
 
   await page.goto('/#/graph?browser=documents')
-  await expect(page.getByRole('heading', { name: 'Documents' })).toBeVisible()
+  await expect(
+    page
+      .getByRole('complementary', { name: 'Collections dock' })
+      .getByText('Documents', { exact: true })
+      .first(),
+  ).toBeVisible()
   await page.getByRole('link', { name: /Synthetic document/ }).click()
 
   await expect(page.getByText('Synthetic document description.')).toBeVisible()
@@ -2187,7 +2211,12 @@ test('code artifacts show readable inert source with project/language filters', 
   })
 
   await page.goto('/#/graph?browser=code')
-  await expect(page.getByRole('heading', { name: 'Code' })).toBeVisible()
+  await expect(
+    page
+      .getByRole('complementary', { name: 'Collections dock' })
+      .getByText('Code', { exact: true })
+      .first(),
+  ).toBeVisible()
   await page.getByRole('link', { name: /Synthetic code artifact/ }).click()
   await expect(page.getByText('Synthetic code description.')).toBeVisible()
   await expect(page.getByText('const synthetic = true').first()).toBeVisible()
@@ -2354,7 +2383,7 @@ test('timeline paginates activity and labels historical snapshots', async ({ pag
   })
 
   await page.goto('/#/graph?stream=1')
-  await expect(page.getByRole('heading', { name: 'Activity history' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Activity Stream' })).toBeVisible()
   await expect(page.getByText('updated memory #901')).toBeVisible()
   await page.locator('summary').first().click()
   await expect(page.getByText(/Historical snapshot/)).toBeVisible()
@@ -2486,15 +2515,25 @@ test('remaining pages remain usable across 390, 1024 and 1440 widths', async ({ 
     for (const item of pages) {
       await page.goto(item.hash)
       if (item.hash === '#/plans') {
-        await expect(page.getByRole('heading', { name: 'Plans', level: 2 }).last()).toBeVisible()
+        await expect(
+          page
+            .getByRole('complementary', { name: 'Collections dock' })
+            .getByText('Plans', { exact: true })
+            .first(),
+        ).toBeVisible()
       } else if (item.hash === '#/timeline') {
-        await expect(page.getByRole('heading', { name: 'Activity history' })).toBeVisible()
+        await expect(page.getByRole('heading', { name: 'Activity Stream' })).toBeVisible()
       } else {
         await expect(page.getByRole('region', { name: 'Graph canvas' })).toBeVisible()
       }
-      if (item.listTitle) {
+      if (item.listTitle && item.hash !== '#/timeline') {
         await expect(
-          page.getByRole('heading', { name: item.listTitle, level: 2 }).last(),
+          page
+            .getByRole('complementary', { name: 'Collections dock' })
+            .getByText(item.listTitle === 'Code artifacts' ? 'Code' : item.listTitle, {
+              exact: true,
+            })
+            .first(),
         ).toBeVisible()
       }
       if (item.hash === '#/dashboard') {
@@ -2623,7 +2662,12 @@ test('new page routes survive reload and browser back/forward', async ({ page })
   await page.reload()
   await expect(page.getByText('Synthetic project description.').first()).toBeVisible()
   await page.goBack()
-  await expect(page.getByRole('heading', { name: 'Projects', level: 2 })).toBeVisible()
+  await expect(
+    page
+      .getByRole('complementary', { name: 'Collections dock' })
+      .getByText('Projects', { exact: true })
+      .first(),
+  ).toBeVisible()
   await page.goForward()
   await expect(page.getByText('Synthetic project description.').first()).toBeVisible()
 })
@@ -2688,9 +2732,19 @@ test('per-type entries open the graph with hosted panels', async ({ page }) => {
   await page.goto('/#/dashboard')
   await expect(page.getByRole('region', { name: 'Graph canvas' })).toBeVisible()
   await page.goto('/#/graph?browser=projects')
-  await expect(page.getByRole('heading', { name: 'Projects', level: 2 })).toBeVisible()
+  await expect(
+    page
+      .getByRole('complementary', { name: 'Collections dock' })
+      .getByText('Projects', { exact: true })
+      .first(),
+  ).toBeVisible()
   await page.goto('/#/graph?browser=documents')
-  await expect(page.getByRole('heading', { name: 'Documents', level: 2 })).toBeVisible()
+  await expect(
+    page
+      .getByRole('complementary', { name: 'Collections dock' })
+      .getByText('Documents', { exact: true })
+      .first(),
+  ).toBeVisible()
 
   expect(requests.some((url) => url.includes('/api/v1/graph'))).toBe(true)
 })
@@ -3738,7 +3792,12 @@ test('project options load late pages for Files and Plans without a reload on pa
   expect(optionRequests()).toHaveLength(before)
 
   await page.goto('/#/graph?browser=plans')
-  await expect(page.getByRole('heading', { name: 'Plans' })).toBeVisible()
+  await expect(
+    page
+      .getByRole('complementary', { name: 'Collections dock' })
+      .getByText('Plans', { exact: true })
+      .first(),
+  ).toBeVisible()
   await expect(page.getByRole('list', { name: 'Plans' }).getByRole('link').first()).toContainText(
     'Synthetic option plan',
   )
