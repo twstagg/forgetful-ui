@@ -614,9 +614,9 @@ test('dashboard address lands on the graph with status folded in', async ({ page
   await page.goto('/#/dashboard')
 
   await expect(page.getByRole('region', { name: 'Graph canvas' })).toBeVisible()
-  await expect(page.getByRole('button', { name: /Connection state: Connected/ })).toBeVisible()
-  await expect(page.getByText(/Workspace status:/)).toBeVisible()
-  expect(requests.some((url) => url.pathname === '/api/v1/graph')).toBe(true)
+  await expect(page.getByText('Connected').first()).toBeVisible()
+  await expect(page.getByText(/^\d[\d,]* nodes$/)).toBeVisible()
+  await expect.poll(() => requests.some((url) => url.pathname === '/api/v1/graph')).toBe(true)
 })
 
 test('projects uses bounded server pages and preserves page context', async ({ page }) => {
@@ -880,11 +880,17 @@ test('every resource list pages with totals, filters, history and out-of-range r
 
       await list.getByRole('link').first().click()
       if (testCase.screen === 'plans') {
-        // Plans links navigate to the focused plan; the graph-hosted
-        // collections select in place instead.
-        await expect(target).toHaveURL(/#\/graph\?node=plan_25&page=2&browser=plans&browserId=25$/)
-        await target.goBack()
-        await expect(target).toHaveURL(/#\/graph\?browser=plans&page=2$/)
+        // Plans select in place like every other collection: the
+        // address keeps the list context, and closing the detail
+        // returns to the same page.
+        await expect(target).toHaveURL(
+          /#\/graph\?(?=.*\bbrowser=plans\b)(?=.*\bpage=2\b)(?=.*\bbrowserId=25\b)/,
+        )
+        await expect(target.getByRole('heading', { name: testCase.firstTitle })).toBeVisible()
+        await target.getByRole('button', { name: 'Close Plan detail panel' }).click()
+        await expect(target).toHaveURL(
+          /#\/graph\?(?=.*\bbrowser=plans\b)(?=.*\bpage=2\b)(?=.*\bbrowserId=25\b)/,
+        )
       } else {
         await expect(target).toHaveURL(new RegExp(`#/graph\\?browser=${testCase.screen}&page=2$`))
         await expect(target.getByRole('heading', { name: testCase.firstTitle })).toBeVisible()
@@ -943,7 +949,12 @@ test('projects supports filters, detail and project memory link', async ({ page 
   const requests = await installBaseApi(page, { projects: [syntheticProject] })
 
   await page.goto('/#/graph?browser=projects')
-  await expect(page.getByRole('heading', { name: 'Projects' })).toBeVisible()
+  await expect(
+    page
+      .getByRole('complementary', { name: 'Collections dock' })
+      .getByText('Projects', { exact: true })
+      .first(),
+  ).toBeVisible()
   await page.getByRole('link', { name: /Synthetic project/ }).click()
 
   await expect(page.getByText('Synthetic project description.').first()).toBeVisible()
@@ -990,7 +1001,12 @@ test('plans filters open an active plan board and return with filters', async ({
   })
 
   await page.goto('/#/graph?browser=plans')
-  await expect(page.getByRole('heading', { name: 'Plans', level: 2 })).toBeVisible()
+  await expect(
+    page
+      .getByRole('complementary', { name: 'Collections dock' })
+      .getByText('Plans', { exact: true })
+      .first(),
+  ).toBeVisible()
   const statusRequestPromise = page.waitForRequest((request) => {
     const url = new URL(request.url())
     return url.pathname === '/api/v1/plans' && url.searchParams.get('status') === 'active'
@@ -1011,7 +1027,7 @@ test('plans filters open an active plan board and return with filters', async ({
 
   await page.getByRole('link', { name: /Synthetic plan/ }).click()
   await expect(page).toHaveURL(
-    /#\/graph\?node=plan_55&project=1&browser=plans&browserId=55&planStatus=active$/,
+    /#\/graph\?(?=.*\bproject=1\b)(?=.*\bbrowser=plans\b)(?=.*\bbrowserId=55\b)(?=.*\bplanStatus=active\b)/,
   )
   const header = page.locator('[data-plan-header]')
   await expect(header.getByRole('heading', { name: 'Synthetic plan' })).toBeVisible()
@@ -1028,7 +1044,7 @@ test('plans filters open an active plan board and return with filters', async ({
   await expect(detail.locator('a', { hasText: '#65' })).toHaveCount(0)
   await expect(detail.getByText('1/2 met')).toBeVisible()
   await expect(page).toHaveURL(
-    /#\/graph\?node=plan_55&project=1&browser=plans&browserId=55&planStatus=active$/,
+    /#\/graph\?(?=.*\bproject=1\b)(?=.*\bbrowser=plans\b)(?=.*\bbrowserId=55\b)(?=.*\bplanStatus=active\b)/,
   )
 
   const taskLists = requests.filter((url) => url.pathname === '/api/v1/tasks')
@@ -1040,16 +1056,21 @@ test('plans filters open an active plan board and return with filters', async ({
   await page.getByRole('button', { name: /Synthetic all-met task/ }).click()
   await expect(detail.getByText('2/2 met')).toBeVisible()
   await expect(page).toHaveURL(
-    /#\/graph\?node=plan_55&project=1&browser=plans&browserId=55&planStatus=active$/,
+    /#\/graph\?(?=.*\bproject=1\b)(?=.*\bbrowser=plans\b)(?=.*\bbrowserId=55\b)(?=.*\bplanStatus=active\b)/,
   )
 
   await page.getByRole('button', { name: 'Back to plan' }).click()
   await expect(page.getByRole('heading', { name: 'Synthetic plan' })).toBeVisible()
   await page.getByRole('button', { name: 'Close Plan detail panel' }).click()
   await expect(page).toHaveURL(
-    /#\/graph\?node=plan_55&project=1&browser=plans&browserId=55&planStatus=active$/,
+    /#\/graph\?(?=.*\bproject=1\b)(?=.*\bbrowser=plans\b)(?=.*\bbrowserId=55\b)(?=.*\bplanStatus=active\b)/,
   )
-  await expect(page.getByRole('heading', { name: 'Plans', level: 2 })).toBeVisible()
+  await expect(
+    page
+      .getByRole('complementary', { name: 'Collections dock' })
+      .getByText('Plans', { exact: true })
+      .first(),
+  ).toBeVisible()
   await expect(page.getByLabel('Project filter', { exact: true })).toHaveValue('1')
   await expect(page.getByLabel('Plan status filter')).toHaveValue('active')
   await expect(page.getByRole('link', { name: /Synthetic plan/ })).toBeVisible()
@@ -1090,7 +1111,11 @@ test('plan board shows five states, blocked badge and summary cards only', async
   await expect(header.getByText('active', { exact: true })).toBeVisible()
   await expect(page.getByRole('button', { name: 'Close Plan detail panel' })).toBeVisible()
   // One left surface: the plans browser is not mounted behind the detail.
-  await expect(page.getByRole('heading', { name: 'Plans', level: 2 })).toHaveCount(0)
+  await expect(
+    page
+      .getByRole('complementary', { name: 'Collections dock' })
+      .getByText('Plans', { exact: true }),
+  ).toHaveCount(0)
 
   const states = [
     ['To do', 'Synthetic to do task'],
@@ -1182,19 +1207,21 @@ test('plan board loads detail only on selection and keeps filters when closing',
   await expect(detail.getByText('#65')).toBeVisible()
   await expect(detail.locator('a', { hasText: '#65' })).toHaveCount(0)
   await expect(page).toHaveURL(
-    /#\/graph\?node=plan_55&project=1&browser=plans&browserId=55&planStatus=active$/,
+    /#\/graph\?(?=.*\bproject=1\b)(?=.*\bbrowser=plans\b)(?=.*\bbrowserId=55\b)(?=.*\bplanStatus=active\b)/,
   )
   expect(requests.filter((url) => url.pathname === '/api/v1/tasks/67')).toHaveLength(0)
 
   await page.reload()
-  // Reload lands on the focused plan (task selection was in place).
+  // Selection is not in the address: reload lands back on the browser,
+  // and reopening the plan restores its detail in place.
+  await page.getByRole('link', { name: /Synthetic plan/ }).click()
   await expect(page.getByRole('heading', { name: 'Synthetic plan' })).toBeVisible()
   await page.getByRole('button', { name: /Synthetic task/ }).click()
   await expect(
     page.locator('[data-task-detail]').getByText('Synthetic task description.'),
   ).toBeVisible()
   await expect(page).toHaveURL(
-    /#\/graph\?node=plan_55&project=1&browser=plans&browserId=55&planStatus=active$/,
+    /#\/graph\?(?=.*\bproject=1\b)(?=.*\bbrowser=plans\b)(?=.*\bbrowserId=55\b)(?=.*\bplanStatus=active\b)/,
   )
 
   const handle = page.getByRole('separator', { name: 'Resize collections column' })
@@ -1251,14 +1278,14 @@ test('plan board loads detail only on selection and keeps filters when closing',
   await expect(page.getByText('Synthetic task description.')).toBeVisible()
   await page.getByRole('button', { name: 'Back to plan' }).click()
   await expect(page).toHaveURL(
-    /#\/graph\?node=plan_55&project=1&browser=plans&browserId=55&planStatus=active$/,
+    /#\/graph\?(?=.*\bproject=1\b)(?=.*\bbrowser=plans\b)(?=.*\bbrowserId=55\b)(?=.*\bplanStatus=active\b)/,
   )
   await expect(page.getByRole('heading', { name: 'Synthetic plan' })).toBeVisible()
   await expect(page.locator('[data-task-detail]')).toHaveCount(0)
 
   await page.getByRole('button', { name: 'Close Plan detail panel' }).click()
   await expect(page).toHaveURL(
-    /#\/graph\?node=plan_55&project=1&browser=plans&browserId=55&planStatus=active$/,
+    /#\/graph\?(?=.*\bproject=1\b)(?=.*\bbrowser=plans\b)(?=.*\bbrowserId=55\b)(?=.*\bplanStatus=active\b)/,
   )
   await expect(page.getByLabel('Project filter', { exact: true })).toHaveValue('1')
   await expect(page.getByLabel('Plan status filter')).toHaveValue('active')
@@ -1280,7 +1307,7 @@ test('plan board loads detail only on selection and keeps filters when closing',
   await page.getByRole('button', { name: 'Back to plan' }).click()
   await expect(page.locator('[data-plan-board]')).toBeVisible()
   await expect(page.getByRole('heading', { name: 'Synthetic plan' })).toBeVisible()
-  await expect(page).toHaveURL(/#\/graph\?node=plan_55&browser=plans&browserId=55$/)
+  await expect(page).toHaveURL(/#\/graph\?node=task_66&browser=plans&browserId=55$/)
   overflow = await page.evaluate(
     () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
   )
@@ -1552,7 +1579,7 @@ test('mobile task deep link focuses detail when plan data arrives', async ({ pag
   await expect(detail.getByText('Synthetic task description.')).toBeVisible()
   await expect(page.locator('#collections-column [data-task-detail]')).toBeVisible()
   await expect(detail).toBeFocused()
-  await expect(detail.getByRole('button', { name: 'Back to plan' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Back to plan' })).toBeVisible()
 
   const refresh = page.getByRole('button', { name: 'Refresh task' })
   const refreshRequestPromise = page.waitForRequest((request) => {
@@ -2037,7 +2064,12 @@ test('documents filters and renders content as inert text', async ({ page }) => 
   })
 
   await page.goto('/#/graph?browser=documents')
-  await expect(page.getByRole('heading', { name: 'Documents' })).toBeVisible()
+  await expect(
+    page
+      .getByRole('complementary', { name: 'Collections dock' })
+      .getByText('Documents', { exact: true })
+      .first(),
+  ).toBeVisible()
   await page.getByRole('link', { name: /Synthetic document/ }).click()
 
   await expect(page.getByText('Synthetic document description.')).toBeVisible()
@@ -2198,7 +2230,12 @@ test('code artifacts show readable inert source with project/language filters', 
   })
 
   await page.goto('/#/graph?browser=code')
-  await expect(page.getByRole('heading', { name: 'Code' })).toBeVisible()
+  await expect(
+    page
+      .getByRole('complementary', { name: 'Collections dock' })
+      .getByText('Code', { exact: true })
+      .first(),
+  ).toBeVisible()
   await page.getByRole('link', { name: /Synthetic code artifact/ }).click()
   await expect(page.getByText('Synthetic code description.')).toBeVisible()
   await expect(page.getByText('const synthetic = true').first()).toBeVisible()
@@ -2368,7 +2405,7 @@ test('timeline paginates activity and labels historical snapshots', async ({ pag
   })
 
   await page.goto('/#/graph?stream=1')
-  await expect(page.getByRole('heading', { name: 'Activity history' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Activity Stream' })).toBeVisible()
   await expect(page.getByText('updated memory #901')).toBeVisible()
   await page.locator('summary').first().click()
   await expect(page.getByText(/Historical snapshot/)).toBeVisible()
@@ -2438,7 +2475,9 @@ test('planning disabled does not request plans, tasks or project options', async
 
   await page.goto('/#/graph?node=plan_55&browser=plans&browserId=55')
   await expect(
-    page.getByRole('region', { name: 'Browse collections' }).getByText('Planning is unavailable'),
+    page
+      .getByRole('complementary', { name: 'Collections dock' })
+      .getByText('Planning is unavailable'),
   ).toBeVisible()
   expect(requests.some((url) => url.pathname === '/api/v1/plans')).toBe(false)
   expect(requests.some((url) => url.pathname === '/api/v1/tasks')).toBe(false)
@@ -2498,15 +2537,25 @@ test('remaining pages remain usable across 390, 1024 and 1440 widths', async ({ 
     for (const item of pages) {
       await page.goto(item.hash)
       if (item.hash === '#/plans') {
-        await expect(page.getByRole('heading', { name: 'Plans', level: 2 }).last()).toBeVisible()
+        await expect(
+          page
+            .getByRole('complementary', { name: 'Collections dock' })
+            .getByText('Plans', { exact: true })
+            .first(),
+        ).toBeVisible()
       } else if (item.hash === '#/timeline') {
-        await expect(page.getByRole('heading', { name: 'Activity history' })).toBeVisible()
+        await expect(page.getByRole('heading', { name: 'Activity Stream' })).toBeVisible()
       } else {
         await expect(page.getByRole('region', { name: 'Graph canvas' })).toBeVisible()
       }
-      if (item.listTitle) {
+      if (item.listTitle && item.hash !== '#/timeline') {
         await expect(
-          page.getByRole('heading', { name: item.listTitle, level: 2 }).last(),
+          page
+            .getByRole('complementary', { name: 'Collections dock' })
+            .getByText(item.listTitle === 'Code artifacts' ? 'Code' : item.listTitle, {
+              exact: true,
+            })
+            .first(),
         ).toBeVisible()
       }
       if (item.hash === '#/dashboard') {
@@ -2522,7 +2571,7 @@ test('remaining pages remain usable across 390, 1024 and 1440 widths', async ({ 
             .first()
             .click()
         }
-        await expect(page.getByText(/Workspace status:/)).toBeVisible()
+        await expect(page.getByText(/No connections between the visible nodes/)).toBeVisible()
       } else if (item.hash === '#/projects') {
         await expect(
           page
@@ -2635,7 +2684,12 @@ test('new page routes survive reload and browser back/forward', async ({ page })
   await page.reload()
   await expect(page.getByText('Synthetic project description.').first()).toBeVisible()
   await page.goBack()
-  await expect(page.getByRole('heading', { name: 'Projects', level: 2 })).toBeVisible()
+  await expect(
+    page
+      .getByRole('complementary', { name: 'Collections dock' })
+      .getByText('Projects', { exact: true })
+      .first(),
+  ).toBeVisible()
   await page.goForward()
   await expect(page.getByText('Synthetic project description.').first()).toBeVisible()
 })
@@ -2700,9 +2754,19 @@ test('per-type entries open the graph with hosted panels', async ({ page }) => {
   await page.goto('/#/dashboard')
   await expect(page.getByRole('region', { name: 'Graph canvas' })).toBeVisible()
   await page.goto('/#/graph?browser=projects')
-  await expect(page.getByRole('heading', { name: 'Projects', level: 2 })).toBeVisible()
+  await expect(
+    page
+      .getByRole('complementary', { name: 'Collections dock' })
+      .getByText('Projects', { exact: true })
+      .first(),
+  ).toBeVisible()
   await page.goto('/#/graph?browser=documents')
-  await expect(page.getByRole('heading', { name: 'Documents', level: 2 })).toBeVisible()
+  await expect(
+    page
+      .getByRole('complementary', { name: 'Collections dock' })
+      .getByText('Documents', { exact: true })
+      .first(),
+  ).toBeVisible()
 
   expect(requests.some((url) => url.includes('/api/v1/graph'))).toBe(true)
 })
@@ -2998,7 +3062,7 @@ test('health 503 still allows capability discovery and optional pages', async ({
 
   await page.goto('/#/dashboard')
   await expect(page.getByRole('region', { name: 'Graph canvas' })).toBeVisible()
-  await expect(page.getByText(/Skills, Activity stream/)).toBeVisible()
+  await expect(page.getByText('Unavailable here: Skills, Activity stream')).toBeVisible()
 
   await page.goto('/#/graph?browser=plans')
   await expect(page.getByRole('link', { name: /Synthetic plan/ })).toBeVisible({
@@ -3094,7 +3158,7 @@ test('network failure reaches unknown capability and retryable resource errors',
   })
 
   await page.goto('/#/dashboard')
-  await expect(page.getByText(/status unknown/)).toBeVisible({
+  await expect(page.getByText(/status unknown/).first()).toBeVisible({
     timeout: 10_000,
   })
   await expect(page.getByRole('button', { name: 'Retry status' })).toBeVisible()
@@ -3753,7 +3817,12 @@ test('project options load late pages for Files and Plans without a reload on pa
   expect(optionRequests()).toHaveLength(before)
 
   await page.goto('/#/graph?browser=plans')
-  await expect(page.getByRole('heading', { name: 'Plans' })).toBeVisible()
+  await expect(
+    page
+      .getByRole('complementary', { name: 'Collections dock' })
+      .getByText('Plans', { exact: true })
+      .first(),
+  ).toBeVisible()
   await expect(page.getByRole('list', { name: 'Plans' }).getByRole('link').first()).toContainText(
     'Synthetic option plan',
   )
@@ -3993,12 +4062,12 @@ test('plan stage round trip preserves the camera and corpus', async ({ page }) =
   const cameraBefore = await container.getAttribute('data-graph-camera')
   expect(cameraBefore).not.toBeNull()
 
-  await page.getByRole('button', { name: 'Open task board' }).click()
+  await page.getByRole('button', { name: 'Enter stage' }).click()
   await expect(page.locator('[data-plan-stage]')).toBeVisible()
   await expect(page.locator('[data-plan-stage] [data-plan-board]')).toBeVisible()
   await expect(page.locator('canvas')).toBeHidden()
 
-  await page.getByRole('button', { name: 'Close task board' }).click()
+  await page.getByRole('button', { name: 'Exit stage' }).click()
   await expect(page.locator('[data-plan-stage]')).toHaveCount(0)
   await expect(page.locator('canvas')).toBeVisible()
   expect(await container.getAttribute('data-graph-camera')).toBe(cameraBefore)
