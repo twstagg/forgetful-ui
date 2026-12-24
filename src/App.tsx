@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { WRITE_DISABLED_EVENT } from './api/client'
 import { Sidebar } from './components/Sidebar'
 import { Topbar } from './components/Topbar'
@@ -8,7 +8,7 @@ import { useConnection } from './hooks/useConnection'
 import { FORGETFUL_CLEAR_GRAPH_SELECTION, useKeyboardShortcuts } from './hooks/useKeyboardShortcuts'
 import { type GraphRoute, navigate, replaceNavigate, useHashRoute } from './router'
 
-const GraphScreen = lazy(() => import('./screens/GraphScreen'))
+import GraphScreen from './screens/GraphScreen'
 
 function screenDetails(route: ReturnType<typeof useHashRoute>): {
   title: string
@@ -243,18 +243,16 @@ export default function App() {
           ) : connection.status === 'access-blocked' ? (
             <AccessBlockedPanel reason={connection.reason} />
           ) : graphRoute !== null ? (
-            <Suspense fallback={<GraphScreenFallback />}>
-              <GraphScreen
-                route={graphRoute}
-                railSide={railSide}
-                capabilities={capabilities.state}
-                retryCapabilities={capabilities.retry}
-                writesAdvertised={writesAdvertised}
-                connection={connection}
-                theme={theme}
-                onToggleTheme={toggleTheme}
-              />
-            </Suspense>
+            <GraphScreen
+              route={graphRoute}
+              railSide={railSide}
+              capabilities={capabilities.state}
+              retryCapabilities={capabilities.retry}
+              writesAdvertised={writesAdvertised}
+              connection={connection}
+              theme={theme}
+              onToggleTheme={toggleTheme}
+            />
           ) : (
             <UnknownPanel />
           )}

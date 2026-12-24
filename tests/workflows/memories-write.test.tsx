@@ -125,6 +125,12 @@ function requestLines(fetcher: FetchStub): string[] {
 async function openDetail(fetcher: FetchStub): Promise<void> {
   window.history.replaceState(null, '', '/#/graph?node=memory_101&browser=memories')
   render(<App />)
+  // Order explicitly on the detail request: the heading can only
+  // render once that fetch lands, and under load the mount-to-fetch
+  // chain alone can exceed findByRole's default budget.
+  await waitFor(() =>
+    expect(fetcher.requests.some((r) => r.url.pathname === '/api/v1/memories/101')).toBe(true),
+  )
   expect(await screen.findByRole('heading', { name: detail.title })).toBeInTheDocument()
   expect(fetcher.requests.length).toBeGreaterThan(0)
 }
@@ -171,7 +177,7 @@ describe('Write mode', () => {
   it('fails closed when discovery has no rest_writes key', async () => {
     window.localStorage.setItem('forgetful-ui.write-mode', 'on')
     let discoveryDelivered = false
-    installFetchStub(
+    const fetcher = installFetchStub(
       routes([], null, () => {
         discoveryDelivered = true
       }),
@@ -180,6 +186,9 @@ describe('Write mode', () => {
 
     render(<App />)
     await waitFor(() => expect(discoveryDelivered).toBe(true))
+    await waitFor(() =>
+      expect(fetcher.requests.some((r) => r.url.pathname === '/api/v1/memories/101')).toBe(true),
+    )
     await screen.findByRole('heading', { name: detail.title })
 
     expect(screen.queryByRole('button', { name: 'Edit memory' })).not.toBeInTheDocument()

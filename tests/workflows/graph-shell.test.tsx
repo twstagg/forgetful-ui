@@ -309,7 +309,7 @@ describe('canvas-first shell (overview)', () => {
     expect(await screen.findByTestId('graph-canvas')).toBeInTheDocument()
     // In-view list (from the loaded graph); the hosted panel mounts only
     // once a collection is chosen, so no screen fetches fire before that.
-    expect(screen.getByRole('button', { name: /Memory 1/ })).toBeInTheDocument()
+    expect(await screen.findByRole('button', { name: /Memory 1/ })).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Toggle Memories panel' }))
     expect(
       await screen.findByRole('complementary', { name: 'Collections dock' }),
