@@ -1059,8 +1059,11 @@ describe('in-view status panel', () => {
     const panel = await screen.findByRole('region', { name: 'In this view' })
     expect(within(panel).getByText('Connection')).toBeInTheDocument()
     expect(within(panel).getByText('Connected')).toBeInTheDocument()
-    expect(within(panel).getByText('Node budget')).toBeInTheDocument()
-    expect(within(panel).getByText('Hidden node types')).toBeInTheDocument()
+    // Budget and hidden-type/group state are read off their controls,
+    // so the panel no longer repeats them as default/none rows.
+    expect(within(panel).queryByText('Node budget')).not.toBeInTheDocument()
+    expect(within(panel).queryByText('Hidden node types')).not.toBeInTheDocument()
+    expect(within(panel).queryByText('Hidden connection groups')).not.toBeInTheDocument()
     expect(screen.getAllByText(/Workspace status:/)).toHaveLength(1)
     expect(within(panel).getByText(/Workspace status:/)).toBeInTheDocument()
   }, 15000)

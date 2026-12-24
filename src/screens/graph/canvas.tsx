@@ -380,34 +380,6 @@ export function InViewStatus({
           <dt className="shrink-0 font-medium text-ink-soft">Connection</dt>
           <dd>{connectionLabel(connection)}</dd>
         </div>
-        <div className="flex gap-1">
-          <dt className="shrink-0 font-medium text-ink-soft">Node budget</dt>
-          <dd>
-            {route.budget === 'all' || (isFocused && route.budget === null)
-              ? 'unlimited'
-              : route.budget !== null
-                ? formatGraphCount(route.budget)
-                : 'default'}
-          </dd>
-        </div>
-        <div className="flex gap-1">
-          <dt className="shrink-0 font-medium text-ink-soft">Hidden node types</dt>
-          <dd>
-            {isFocused
-              ? 'none'
-              : route.hiddenNodeTypes.length > 0
-                ? route.hiddenNodeTypes.map((type) => nodeTypeLabel(type)).join(', ')
-                : 'none'}
-          </dd>
-        </div>
-        <div className="flex gap-1">
-          <dt className="shrink-0 font-medium text-ink-soft">Hidden connection groups</dt>
-          <dd>
-            {route.hiddenEdgeGroups.length > 0
-              ? route.hiddenEdgeGroups.map((id) => EDGE_GROUP_STYLES[id].label).join(', ')
-              : 'none'}
-          </dd>
-        </div>
         {!isFocused && ov.hasMore && (
           <div className="flex gap-1">
             <dt className="shrink-0 font-medium text-ink-soft">More memories</dt>
