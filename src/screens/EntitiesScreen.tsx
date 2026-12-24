@@ -26,6 +26,7 @@ import { formatDate } from '../lib/format'
 import { pageItems } from '../lib/pagination'
 import type { EntitiesRoute } from '../router'
 import { entitiesHref, memoriesHref, navigate } from '../router'
+import type { RecordCreatedHandler } from './graph/state'
 
 const PAGE_SIZE = 20
 
@@ -86,16 +87,19 @@ function RelatedEntityLink({
   )
 }
 
-function EntityDetail({
+export function EntityDetail({
   entityId,
   route,
   summaries,
   writesAdvertised = false,
+  onDeleted,
 }: {
   entityId: number
   route: EntitiesRoute
   summaries: Map<number, EntitySummary>
   writesAdvertised?: boolean
+  /** Hosted detail surface: close the surface instead of navigating. */
+  onDeleted?: () => void
 }) {
   const writeMode = useWriteMode(writesAdvertised)
   const detail = useApiData(`entity-${entityId}`, (signal) => getEntity(entityId, signal))
@@ -167,7 +171,7 @@ function EntityDetail({
           <EntityEditor entity={entity} onSaved={detail.retry} onWriteRefused={() => undefined} />
           <EntityDelete
             entity={entity}
-            onDeleted={() => navigate(entitiesHref({}))}
+            onDeleted={() => (onDeleted ? onDeleted() : navigate(entitiesHref({})))}
             onWriteRefused={() => undefined}
           />
         </div>
@@ -285,10 +289,18 @@ export default function EntitiesScreen({
   route,
   writesAdvertised = false,
   forgetfulVersion = null,
+  onRecordCreated,
+  listOnly = false,
+  onListSummaries,
 }: {
   route: EntitiesRoute
   writesAdvertised?: boolean
   forgetfulVersion?: string | null
+  onRecordCreated?: RecordCreatedHandler
+  listOnly?: boolean
+  /** Reports this page's summaries upward so the detail surface can
+   *  name related entities without fetching unselected records. */
+  onListSummaries?: (summaries: Map<number, EntitySummary>) => void
 }) {
   const writeMode = useWriteMode(writesAdvertised)
   const [showCreate, setShowCreate] = useState(false)
@@ -309,6 +321,10 @@ export default function EntitiesScreen({
   const total = list.state.status === 'ready' ? list.state.data.total : 0
   // Names for related entities come from this page's summaries, never a fetch.
   const summaries = new Map(entities.map((entity) => [entity.id, entity]))
+  // biome-ignore lint/correctness/useExhaustiveDependencies: reporting is keyed to the loaded page's rows
+  useEffect(() => {
+    if (list.state.status === 'ready') onListSummaries?.(summaries)
+  }, [entities])
   const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE))
   const pages = pageItems(route.page, totalPages)
   const showEntityFilterNotice = route.q !== null && !entityListFilterSupported(forgetfulVersion)
@@ -338,6 +354,7 @@ export default function EntitiesScreen({
 
   return (
     <ResourceLayout
+      listOnly={listOnly}
       listTitle="Entities"
       listSummary={
         list.state.status === 'ready' ? (
@@ -401,9 +418,10 @@ export default function EntitiesScreen({
           {writeMode && showCreate && (
             <div className="border-b border-line p-3">
               <EntityCreateForm
-                onCreated={() => {
+                onCreated={(result) => {
                   setShowCreate(false)
                   list.retry()
+                  onRecordCreated?.('entity', result.id)
                 }}
                 onWriteRefused={() => undefined}
               />
