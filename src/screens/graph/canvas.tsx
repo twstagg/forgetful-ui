@@ -345,9 +345,19 @@ export function InViewStatus({
                   </>
                 )}
               </>
+            ) : ov.rawData?.sampled ? (
+              <>
+                not complete — sampled view (showing {merge.mergedNodes.length} of{' '}
+                {ov.rawData.nodesTotal !== null
+                  ? formatGraphCount(ov.rawData.nodesTotal)
+                  : 'unknown'}{' '}
+                nodes; use Load more below to widen the cap)
+              </>
             ) : ov.rawData?.collectionTotals === null &&
               ov.effectiveTypes.some((type) => type !== 'memory') ? (
               'per-collection totals unknown'
+            ) : ov.shownTruncatedCollections.length > 0 ? (
+              'not complete — some collections are capped by the server'
             ) : (
               'complete'
             )}

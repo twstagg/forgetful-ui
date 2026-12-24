@@ -2424,7 +2424,9 @@ test('planning disabled does not request plans, tasks or project options', async
 
   await page.goto('/#/graph?node=plan_55&browser=plans&browserId=55')
   await expect(
-    page.getByRole('region', { name: 'Browse collections' }).getByText('Planning is unavailable'),
+    page
+      .getByRole('complementary', { name: 'Collections dock' })
+      .getByText('Planning is unavailable'),
   ).toBeVisible()
   expect(requests.some((url) => url.pathname === '/api/v1/plans')).toBe(false)
   expect(requests.some((url) => url.pathname === '/api/v1/tasks')).toBe(false)
