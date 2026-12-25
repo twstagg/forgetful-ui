@@ -15,6 +15,8 @@ export type MemorySearchMode = 'substring' | 'semantic'
 const DEFAULT_MEMORY_SORT_BY: MemorySortBy = 'updated_at'
 const DEFAULT_MEMORY_SORT_ORDER: MemorySortOrder = 'desc'
 
+export type GraphObsoleteFilter = 'all' | 'only'
+
 export interface MemoryQuery {
   sortBy: MemorySortBy
   sortOrder: MemorySortOrder
@@ -24,6 +26,8 @@ export interface MemoryQuery {
   mode: MemorySearchMode
   updatedFrom: string | null
   updatedTo: string | null
+  /** Memory list obsolete filter; null is the default (not obsolete). Applies to the memory browser list only, never the graph. */
+  obsolete: GraphObsoleteFilter | null
 }
 
 export interface MemoryRoute extends MemoryQuery {
@@ -260,6 +264,8 @@ function applyMemoryQuery(params: URLSearchParams, route: MemoryQuery): void {
   }
   const q = params.get('q')
   route.q = q === null || q === '' ? null : q
+  route.obsolete =
+    params.get('obsolete') === 'all' ? 'all' : params.get('obsolete') === 'only' ? 'only' : null
   route.updatedFrom = optionalIsoDateTime(params.get('from'))
   route.updatedTo = optionalIsoDateTime(params.get('to'))
   if (
@@ -278,7 +284,8 @@ function applyMemoryQuery(params: URLSearchParams, route: MemoryQuery): void {
     route.importanceMin !== null ||
     route.importanceMax !== null ||
     route.updatedFrom !== null ||
-    route.updatedTo !== null
+    route.updatedTo !== null ||
+    route.obsolete !== null
   route.mode =
     params.get('mode') === 'semantic' && route.q !== null && !hasSubstringOnlyFilter
       ? 'semantic'
@@ -302,6 +309,7 @@ function memoryListQueryValues(
     mode: params.mode === 'semantic' ? 'semantic' : null,
     from: params.updatedFrom ?? null,
     to: params.updatedTo ?? null,
+    obsolete: params.obsolete ?? null,
   }
 }
 
@@ -373,6 +381,7 @@ function graphRouteFromParams(params: URLSearchParams, query: string): GraphRout
     mode: 'substring',
     updatedFrom: null,
     updatedTo: null,
+    obsolete: null,
   }
   parseQuery(query, route)
   return route
@@ -749,6 +758,7 @@ export function graphHref(params: {
   mode?: MemorySearchMode
   updatedFrom?: string | null
   updatedTo?: string | null
+  obsolete?: GraphObsoleteFilter | null
 }): string {
   const depth = params.depth ?? 1
   const nodeTypes = normalizeGraphNodeTypes(params.nodeTypes ?? [])
@@ -865,6 +875,7 @@ export function graphRouteHref(
     streamAction?: string | null
     streamPage?: number
     q?: string | null
+    obsolete?: GraphObsoleteFilter | null
   } = {},
 ): string {
   return graphHref({
@@ -920,11 +931,48 @@ export function graphRouteHref(
     mode: route.mode,
     updatedFrom: route.updatedFrom,
     updatedTo: route.updatedTo,
+    obsolete: overrides.obsolete === undefined ? route.obsolete : overrides.obsolete,
   })
 }
 
 export function searchHref(params: { q?: string | null } = {}): string {
   return `#/search${queryString({ q: params.q ?? null })}`
+/**
+ * Panel links: the hosted screens navigate by graph parameters (the
+ * focused record plus its collection panel and filters), never to a
+ * per-type address. Dock clicks on these are intercepted by the shell
+ * and select the record in place; the href matters for modifier clicks
+ * and for landing states.
+ */
+export function memoriesHref(params: {
+  memoryId?: number | null
+  page?: number
+  projectId?: number | null
+  sortBy?: MemorySortBy
+  sortOrder?: MemorySortOrder
+  importanceMin?: number | null
+  importanceMax?: number | null
+  q?: string | null
+  mode?: MemorySearchMode
+  updatedFrom?: string | null
+  updatedTo?: string | null
+  obsolete?: GraphObsoleteFilter | null
+}): string {
+  return graphHref({
+    focus: params.memoryId ? { type: 'memory', id: params.memoryId } : null,
+    browser: 'memories',
+    page: params.page,
+    projectId: params.projectId,
+    sortBy: params.sortBy,
+    sortOrder: params.sortOrder,
+    importanceMin: params.importanceMin,
+    importanceMax: params.importanceMax,
+    q: params.q,
+    mode: params.mode,
+    updatedFrom: params.updatedFrom,
+    updatedTo: params.updatedTo,
+    obsolete: params.obsolete,
+  })
 }
 
 export function projectsHref(params: {
