@@ -51,6 +51,7 @@ export function GraphCanvasPanel({
   loading = false,
   loadMode,
   depth,
+  onUserInteracted,
 }: {
   nodes: GraphNodeRecord[]
   edges: SubgraphEdge[]
@@ -62,6 +63,7 @@ export function GraphCanvasPanel({
   loading?: boolean
   loadMode?: GraphLoadMode
   depth?: number
+  onUserInteracted?: () => void
 }) {
   return (
     <div className="absolute inset-0" aria-busy={loading || undefined}>
@@ -86,6 +88,7 @@ export function GraphCanvasPanel({
           loading={loading}
           loadMode={loadMode}
           depth={depth}
+          onUserInteracted={onUserInteracted}
         />
       </Suspense>
       {loading && (
@@ -656,6 +659,8 @@ export function GraphBoardSection({
   boardDetailLabel,
   onShowBoardDetail,
   boardLiveSeq,
+  onCanvasUserInteracted,
+  reframePaused,
   onLoadModeChange,
   onBatchSizeChange,
   focusDetailLabel,
@@ -711,6 +716,8 @@ export function GraphBoardSection({
   boardDetailLabel?: string | null
   onShowBoardDetail?: () => void
   boardLiveSeq?: number
+  onCanvasUserInteracted?: () => void
+  reframePaused?: boolean
   onLoadModeChange?: (mode: GraphLoadMode) => void
   onBatchSizeChange?: (batchSize: number) => void
   focusDetailLabel?: string | null
@@ -849,6 +856,7 @@ export function GraphBoardSection({
               theme={theme}
               loading={graphLoading}
               loadMode={route.loadMode}
+              onUserInteracted={onCanvasUserInteracted}
               depth={route.depth}
             />
           </div>
