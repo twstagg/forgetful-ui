@@ -43,6 +43,7 @@ interface GraphCanvasProps {
    */
   loading?: boolean
   loadMode?: GraphLoadMode
+  depth?: number
 }
 
 const HIGHLIGHT = '#f6d7d6'
@@ -131,6 +132,7 @@ export default function GraphCanvas({
   theme = 'dark',
   loading = false,
   loadMode,
+  depth,
 }: GraphCanvasProps) {
   const dark = theme !== 'light'
   const highlight = dark ? HIGHLIGHT : '#9d2c3d'
@@ -162,6 +164,7 @@ export default function GraphCanvas({
   const prevSelectedRef = useRef<string | null>(null)
   const lastDragEndAtRef = useRef(0)
   const userInteractedRef = useRef(false)
+  const prevDepthRef = useRef<number | null>(null)
   const loadingRef = useRef(loading)
   loadingRef.current = loading
   const loadingFitDoneRef = useRef(false)
@@ -480,6 +483,19 @@ export default function GraphCanvas({
       return
     }
     loadingFitDoneRef.current = false
+    // A depth change grows (or shrinks) the focussed neighbourhood
+    // around the same centre: reframe to the new bounds instead of
+    // restoring the old camera over the new neighbourhood.
+    const depthChanged =
+      centerId !== undefined &&
+      prevDepthRef.current !== null &&
+      depth !== undefined &&
+      depth !== prevDepthRef.current
+    prevDepthRef.current = depth ?? null
+    if (depthChanged) {
+      glideToFitBounds(graph)
+      return
+    }
     if (
       autoFitPending.current &&
       autoFitImmediate.current &&
