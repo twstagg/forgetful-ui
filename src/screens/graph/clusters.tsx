@@ -27,7 +27,13 @@ import {
   nodeFocusLabel,
   nodeTypeLabel,
 } from '../../lib/graphStyle'
-import type { GraphFocus, GraphLoadMode, GraphNodeBudget, GraphRoute } from '../../router'
+import type {
+  GraphFocus,
+  GraphLoadMode,
+  GraphNodeBudget,
+  GraphObsoleteFilter,
+  GraphRoute,
+} from '../../router'
 import { GRAPH_BUDGET_MAX, GRAPH_BUDGET_MIN, navigate, pushNavigate } from '../../router'
 import type { useFocusedGraph } from './data'
 import type { GraphLayoutState } from './state'
@@ -123,6 +129,8 @@ export function GraphControlCluster({
   afterBudget,
   showBudgetButtons = true,
   crossLabelVisible = true,
+  graphObsolete = null,
+  onGraphObsoleteChange,
 }: {
   mode: 'overview' | 'focused'
   budget: GraphNodeBudget | null
@@ -138,12 +146,15 @@ export function GraphControlCluster({
   afterBudget?: React.ReactNode
   showBudgetButtons?: boolean
   crossLabelVisible?: boolean
+  graphObsolete?: GraphObsoleteFilter | null
+  onGraphObsoleteChange?: (value: GraphObsoleteFilter | null) => void
 }) {
   const helpId = useId()
   const warningId = useId()
   const errorId = useId()
   const crossOffId = useId()
   const loadModeId = useId()
+  const obsoleteId = useId()
   const compactTransport = loadMode === 'compact'
   const inputId = useId()
   const routeKey =
@@ -237,6 +248,30 @@ export function GraphControlCluster({
           </span>
         )}
       </label>
+      {onGraphObsoleteChange && (
+        <span className="inline-flex flex-none items-center">
+          <label htmlFor={obsoleteId} className="sr-only">
+            Obsolete
+          </label>
+          <select
+            id={obsoleteId}
+            aria-label="Graph obsolete filter"
+            className="h-8 w-[8.75rem] rounded border border-line-dark bg-transparent px-1 text-[12px] text-ink focus-visible:outline-2 focus-visible:outline-teal-300"
+            value={graphObsolete ?? ''}
+            onChange={(event) =>
+              onGraphObsoleteChange(
+                event.target.value === 'all' || event.target.value === 'only'
+                  ? event.target.value
+                  : null,
+              )
+            }
+          >
+            <option value="">Not obsolete</option>
+            <option value="all">All</option>
+            <option value="only">Obsolete only</option>
+          </select>
+        </span>
+      )}
       {mode === 'overview' && onLoadModeChange && (
         <span className="inline-flex flex-none items-center gap-1.5 text-[11px] whitespace-nowrap text-ink-soft">
           <label htmlFor={loadModeId}>Load</label>
@@ -633,6 +668,10 @@ export function BoardTopControls({
   } | null>(null)
   const compactByWidth = rowWidth > 0 && rowWidth < 900
   const compact = compactByWidth || overflowLatch !== null
+  // Measured after every commit (no dependency array) so content
+  // growth (a set budget's Restore default button, the show-detail
+  // pill, the obsolete select) re-measures instead of clipping
+  // until something else happens to change.
   useLayoutEffect(() => {
     if (compact) return
     const root = rootRef.current
@@ -651,7 +690,7 @@ export function BoardTopControls({
         withPill: focusDetailLabel !== null,
       })
     }
-  }, [compact, focusDetailLabel])
+  })
   useEffect(() => {
     if (overflowLatch === null) return
     if (
@@ -829,6 +868,10 @@ export function BoardTopControls({
             nodeTotal={nodeTotal}
             edgeCount={edgeCount}
             afterBudget={depthInline ? depthNav : undefined}
+            graphObsolete={route.graphObsolete}
+            onGraphObsoleteChange={(value) =>
+              navigate(graphRouteHref(route, { graphObsolete: value }))
+            }
           />
         )}
       </div>
@@ -955,6 +998,31 @@ export function BoardTopControls({
                       Cross-page{route.loadMode === 'compact' && ' (included)'}
                     </span>
                   </label>
+                  <div className="mt-1.5 flex items-center gap-1.5 text-[11px] whitespace-nowrap text-ink-soft">
+                    <label htmlFor="menu-graph-obsolete" className="sr-only">
+                      Obsolete
+                    </label>
+                    <select
+                      id="menu-graph-obsolete"
+                      aria-label="Graph obsolete filter"
+                      className="h-8 w-[8.75rem] rounded border border-line-dark bg-transparent px-1 text-[12px] text-ink focus-visible:outline-2 focus-visible:outline-teal-300"
+                      value={route.graphObsolete ?? ''}
+                      onChange={(event) =>
+                        navigate(
+                          graphRouteHref(route, {
+                            graphObsolete:
+                              event.target.value === 'all' || event.target.value === 'only'
+                                ? event.target.value
+                                : null,
+                          }),
+                        )
+                      }
+                    >
+                      <option value="">Not obsolete</option>
+                      <option value="all">All</option>
+                      <option value="only">Obsolete only</option>
+                    </select>
+                  </div>
                   {!isFocused && onLoadModeChange && (
                     <div className="mt-1.5 flex items-center gap-1.5 text-[11px] whitespace-nowrap text-ink-soft">
                       <label htmlFor="menu-load-mode">Load</label>
@@ -1127,6 +1195,8 @@ export function BoardBottomControls({
   streamPaused,
   onToggleStream,
   onToggleStreamPanel,
+  accessHighlightEnabled,
+  onToggleAccessHighlight,
   inViewOpen,
   onToggleInView,
   eclipsed = false,
@@ -1141,6 +1211,8 @@ export function BoardBottomControls({
   streamPaused: boolean
   onToggleStream: () => void
   onToggleStreamPanel: () => void
+  accessHighlightEnabled?: boolean
+  onToggleAccessHighlight?: () => void
   inViewOpen?: boolean
   onToggleInView?: () => void
   // Task board eclipsing the canvas: the panel toggle buttons hide
@@ -1169,6 +1241,20 @@ export function BoardBottomControls({
         >
           <TimelineIcon className="h-3.5 w-3.5" />
           Activity stream
+        </button>
+      )}
+      {!eclipsed && onToggleAccessHighlight && (
+        <button
+          type="button"
+          aria-pressed={accessHighlightEnabled ?? false}
+          aria-label="Toggle activity access highlight"
+          title="Briefly highlight a node the activity stream reports as accessed"
+          className={`inline-flex items-center gap-1.5 rounded-full bg-surface-raised px-2.5 py-1 text-[11px] font-medium shadow-sm focus-visible:outline-2 focus-visible:outline-teal-300 ${
+            accessHighlightEnabled ? 'text-teal-ink' : 'text-muted-dark'
+          }`}
+          onClick={onToggleAccessHighlight}
+        >
+          Access highlight
         </button>
       )}
       {!eclipsed && (
