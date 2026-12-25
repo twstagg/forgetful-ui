@@ -49,6 +49,7 @@ export function GraphCanvasPanel({
   theme,
   loading = false,
   loadMode,
+  depth,
 }: {
   nodes: GraphNodeRecord[]
   edges: SubgraphEdge[]
@@ -59,6 +60,7 @@ export function GraphCanvasPanel({
   theme?: 'light' | 'dark'
   loading?: boolean
   loadMode?: GraphLoadMode
+  depth?: number
 }) {
   return (
     <div className="absolute inset-0" aria-busy={loading || undefined}>
@@ -82,6 +84,7 @@ export function GraphCanvasPanel({
           theme={theme}
           loading={loading}
           loadMode={loadMode}
+          depth={depth}
         />
       </Suspense>
       {loading && (
@@ -809,6 +812,7 @@ export function GraphBoardSection({
               theme={theme}
               loading={graphLoading}
               loadMode={route.loadMode}
+              depth={route.depth}
             />
           </div>
         ) : boardPlanId === null || boardPlanId === undefined ? (
