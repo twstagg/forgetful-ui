@@ -123,6 +123,37 @@ describe('legacy search address', () => {
     )
   })
 
+  it('graph search memory hits follow graphObsolete=only', async () => {
+    window.history.replaceState(
+      null,
+      '',
+      '/#/graph?browser=search&sq=acme&types=memory&graphObsolete=only',
+    )
+    const fetcher = installFetchStub([
+      ...connectionRoutes,
+      {
+        match: '/api/v1/memories',
+        handler: (request) =>
+          echoPageResponse(
+            [
+              memory(101, { title: 'Acme live memory', is_obsolete: false }),
+              memory(102, { title: 'Acme retired memory', is_obsolete: true }),
+            ],
+            request,
+            'memories',
+            2,
+          ),
+      },
+    ])
+    render(<App />)
+    expect(await screen.findByRole('button', { name: /Acme retired memory/ })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /Acme live memory/ })).not.toBeInTheDocument()
+    const memoryRequest = fetcher.requests.find(
+      (request) => request.url.pathname === '/api/v1/memories',
+    )
+    expect(memoryRequest?.url.searchParams.get('include_obsolete')).toBe('true')
+  })
+
   it('searches every selected type, grouped with totals', async () => {
     window.history.replaceState(
       null,

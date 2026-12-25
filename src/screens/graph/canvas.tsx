@@ -46,6 +46,7 @@ export function GraphCanvasPanel({
   loadMode,
   depth,
   onUserInteracted,
+  accessHighlightId = null,
 }: {
   nodes: GraphNodeRecord[]
   edges: SubgraphEdge[]
@@ -58,6 +59,7 @@ export function GraphCanvasPanel({
   loadMode?: GraphLoadMode
   depth?: number
   onUserInteracted?: () => void
+  accessHighlightId?: string | null
 }) {
   return (
     <div className="absolute inset-0" aria-busy={loading || undefined}>
@@ -83,6 +85,7 @@ export function GraphCanvasPanel({
           loadMode={loadMode}
           depth={depth}
           onUserInteracted={onUserInteracted}
+          accessHighlightId={accessHighlightId}
         />
       </Suspense>
       {loading && (
@@ -611,6 +614,9 @@ export function GraphBoardSection({
   boardLiveSeq,
   onCanvasUserInteracted,
   reframePaused,
+  accessHighlightId = null,
+  accessHighlightEnabled = false,
+  onToggleAccessHighlight,
   onLoadModeChange,
   onBatchSizeChange,
   focusDetailLabel,
@@ -664,6 +670,9 @@ export function GraphBoardSection({
   boardLiveSeq?: number
   onCanvasUserInteracted?: () => void
   reframePaused?: boolean
+  accessHighlightId?: string | null
+  accessHighlightEnabled?: boolean
+  onToggleAccessHighlight?: () => void
   onLoadModeChange?: (mode: GraphLoadMode) => void
   onBatchSizeChange?: (batchSize: number) => void
   focusDetailLabel?: string | null
@@ -735,6 +744,7 @@ export function GraphBoardSection({
             loadMode={route.loadMode}
             depth={route.depth}
             onUserInteracted={onCanvasUserInteracted}
+            accessHighlightId={accessHighlightId}
           />
         </div>
       ) : boardPlanId === null || boardPlanId === undefined ? (
@@ -780,6 +790,8 @@ export function GraphBoardSection({
         onToggleStreamPanel={onToggleStreamPanel}
         streamStatus={streamStatus}
         streamPaused={streamPaused}
+        accessHighlightEnabled={accessHighlightEnabled}
+        onToggleAccessHighlight={onToggleAccessHighlight}
       />
       <div
         className={`absolute bottom-3 z-10 flex flex-col gap-1.5 ${mirrored ? 'right-3 items-end' : 'left-3 items-start'}`}

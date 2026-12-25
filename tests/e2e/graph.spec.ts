@@ -1358,7 +1358,9 @@ test('graph overview reports a later-page failure and retries from the start', a
   expect(requests.filter((url) => url.pathname === '/api/v1/graph')).toHaveLength(5) // compact probe + 4 paginated
 })
 
-test('sequential loading reframes after every page without manual zoom', async ({ page }) => {
+test('sequential loading widens only when growth spills, and manual pan keeps the camera', async ({
+  page,
+}) => {
   let graphRequests = 0
   await page.route('**/health', (route) =>
     route.fulfill(json({ status: 'healthy', service: 'Forgetful' })),
@@ -1471,7 +1473,7 @@ test('sequential loading reframes after every page without manual zoom', async (
   expect(finalZoom).toBeLessThanOrEqual(earlyZoom * 1.02)
 })
 
-test('parallel loading reframes after every page without manual zoom', async ({ page }) => {
+test('parallel loading widens only when growth spills past the view', async ({ page }) => {
   let graphRequests = 0
   await page.route('**/health', (route) =>
     route.fulfill(json({ status: 'healthy', service: 'Forgetful' })),
@@ -1555,11 +1557,12 @@ test('parallel loading reframes after every page without manual zoom', async ({ 
   await expect.poll(() => graphRequests, { timeout: 15_000 }).toBeGreaterThanOrEqual(4)
   await page.waitForTimeout(700)
   const laterZoom = zoomOf(await graphContainer.getAttribute('data-graph-camera'))
-  // Each sequential page reframed the camera smoothly with no manual
-  // reframe or wheel zoom: the zoom moved materially mid-load as
-  // pages landed (seeded bounds are not strictly monotonic, so this
-  // asserts change, not trend), and the settled final framing fits
-  // the whole corpus tighter than the early framing did.
+  // Growth widens the camera only when the placed bounds spill
+  // past the view (this fixture's bounds do, repeatedly, as pages
+  // land), with no manual reframe or wheel zoom: the zoom moves
+  // materially mid-load (seeded bounds are not strictly monotonic,
+  // so this asserts change, not trend), and the settled final
+  // framing fits the whole corpus tighter than the early framing.
   expect(earlyZoom).toBeGreaterThan(0)
   expect(Math.abs(laterZoom - earlyZoom)).toBeGreaterThan(earlyZoom * 0.02)
   await expect.poll(() => graphRequests, { timeout: 15_000 }).toBe(5)
@@ -1664,6 +1667,36 @@ test('changing depth while focussed reframes to the new neighbourhood', async ({
   const afterZoom = await settledZoom()
   // The larger neighbourhood reframed itself; no manual zoom needed.
   expect(afterZoom).toBeLessThan(beforeZoom * 0.9)
+
+  // Shrinking back to depth 1 reframes tighter once the smaller
+  // neighbourhood has settled, again with no manual zoom.
+  const depth1 = page.getByRole('link', { name: 'Depth 1' })
+  if (!(await depth1.isVisible().catch(() => false))) {
+    await page.getByRole('button', { name: 'More actions' }).click()
+  }
+  await depth1.click()
+  // Depth 1 is the canonical default, so the address omits it.
+  await expect(page).toHaveURL(/#\/graph\?node=memory_101($|&)/)
+  await expect(page.getByText('Depth neighbour memory')).toBeVisible({ timeout: 15_000 })
+  // The depth refit fires when the smaller neighbourhood settles
+  // (engine stop), not when the depth changed, so wait for the
+  // stop before measuring the shrunk framing. The settled
+  // two-node bounds are not necessarily tighter than the larger
+  // neighbourhood's (the layout forces settle them wide), so
+  // assert the framing itself: the far nodes are gone from the
+  // view and the camera sits on the shrunk neighbourhood's
+  // settled centre (the origin for this symmetric stub), which
+  // the pre-shrink camera was not centred on.
+  await expect
+    .poll(async () => graphContainer.getAttribute('data-graph-engine'), { timeout: 15_000 })
+    .toBe('stopped')
+  await expect(page.getByRole('button', { name: /Depth far memory/ })).toHaveCount(0)
+  const shrunkCamera = await settledZoom()
+  expect(shrunkCamera).toBeGreaterThan(0)
+  const centre = (await graphContainer.getAttribute('data-graph-camera')) ?? ''
+  const [, centreX, centreY] = centre.split(':').map(Number)
+  expect(Math.abs(centreX ?? Number.POSITIVE_INFINITY)).toBeLessThan(60)
+  expect(Math.abs(centreY ?? Number.POSITIVE_INFINITY)).toBeLessThan(60)
 })
 
 test('graph overview appends beyond one thousand without moving the camera', async ({ page }) => {
@@ -5007,4 +5040,400 @@ test('paints despite cross-page edges to later pages with zero page errors', asy
   expect(pageErrors).toEqual([])
   const ink = await measureInkBox(page)
   expect(ink.width).toBeGreaterThan(90)
+})
+
+test('graph overview sends the obsolete parameter and only mode drops isolated projects', async ({
+  page,
+}) => {
+  const graphParams: URLSearchParams[] = []
+  await page.route('**/health', (route) =>
+    route.fulfill(json({ status: 'healthy', service: 'Forgetful' })),
+  )
+  await page.route('**/api/v1/**', async (route) => {
+    const url = new URL(route.request().url())
+    if (url.pathname === '/api/v1/auth/info') {
+      await route.fulfill(json({ authEnabled: false, authMode: 'disabled' }))
+      return
+    }
+    if (url.pathname === '/.well-known') {
+      await route.fulfill(
+        json({
+          schema_version: 1,
+          capabilities: { planning: true, skills: true, files: true, activity_stream: false },
+        }),
+      )
+      return
+    }
+    if (url.pathname === '/api/v1/graph') {
+      graphParams.push(url.searchParams)
+      const mode = url.searchParams.get('obsolete')
+      // The stub behaves like a server that honours the parameter.
+      const allNodes = [
+        {
+          id: 'memory_101',
+          type: 'memory',
+          label: 'Current overview memory',
+          data: { id: 101, importance: 5, is_obsolete: false },
+        },
+        {
+          id: 'memory_102',
+          type: 'memory',
+          label: 'Obsolete overview memory',
+          data: { id: 102, importance: 5, is_obsolete: true },
+        },
+        {
+          id: 'project_7',
+          type: 'project',
+          label: 'Neighbour overview project',
+          data: { id: 7 },
+        },
+        {
+          id: 'project_8',
+          type: 'project',
+          label: 'Isolated overview project',
+          data: { id: 8 },
+        },
+      ]
+      const nodes =
+        mode === 'only'
+          ? allNodes.filter((node) => node.id !== 'memory_101')
+          : mode === 'all'
+            ? allNodes
+            : allNodes.filter((node) => node.id !== 'memory_102')
+      const memoryCount = nodes.filter((node) => node.type === 'memory').length
+      await route.fulfill(
+        json({
+          nodes,
+          edges: [
+            {
+              id: 'memory_102_project_7',
+              source: 'memory_102',
+              target: 'project_7',
+              type: 'memory_project',
+            },
+          ],
+          meta: {
+            memory_count: memoryCount,
+            total_memory_count: memoryCount,
+            offset: Number(url.searchParams.get('offset') ?? 0),
+            limit: Number(url.searchParams.get('limit') ?? 100),
+            has_more: false,
+            entity_count: 0,
+            project_count: 2,
+            document_count: 0,
+            code_artifact_count: 0,
+            file_count: 0,
+            skill_count: 0,
+            plan_count: 0,
+            task_count: 0,
+            edge_count: 1,
+          },
+        }),
+      )
+      return
+    }
+    await route.fulfill(json({ error: 'unexpected test request' }, 500))
+  })
+
+  await page.goto('/#/graph?graphObsolete=only')
+  await expect(page.locator('canvas')).toBeVisible({ timeout: 15_000 })
+  await expect(page.getByRole('button', { name: /Obsolete overview memory/ })).toBeVisible()
+  await expect(page.getByRole('button', { name: /Neighbour overview project/ })).toBeVisible()
+  await expect(page.getByRole('button', { name: /Isolated overview project/ })).toHaveCount(0)
+  expect(graphParams.length).toBeGreaterThan(0)
+  for (const params of graphParams) {
+    expect(params.get('obsolete')).toBe('only')
+  }
+  // The obsolete control is in the top bar, not in In this view.
+  // At the default test width the top bar is collapsed, so the
+  // control rides in the More menu there.
+  const obsoleteSelect = page.getByLabel('Graph obsolete filter')
+  if (!(await obsoleteSelect.isVisible().catch(() => false))) {
+    await page.getByRole('button', { name: 'More actions' }).click()
+  }
+  await expect(obsoleteSelect).toHaveValue('only')
+  const inView = page.getByRole('region', { name: 'In this view' })
+  await expect(inView.getByLabel('Graph obsolete filter')).toHaveCount(0)
+})
+
+test('focused top bar does not clip at 1024, 1440, 2050 or 2100 widths', async ({ page }) => {
+  await page.route('**/health', (route) =>
+    route.fulfill(json({ status: 'healthy', service: 'Forgetful' })),
+  )
+  await page.route('**/api/v1/**', async (route) => {
+    const url = new URL(route.request().url())
+    if (url.pathname === '/api/v1/auth/info') {
+      await route.fulfill(json({ authEnabled: false, authMode: 'disabled' }))
+      return
+    }
+    if (url.pathname === '/.well-known') {
+      await route.fulfill(
+        json({
+          schema_version: 1,
+          capabilities: { planning: true, skills: true, files: true, activity_stream: false },
+        }),
+      )
+      return
+    }
+    if (url.pathname === '/api/v1/graph/subgraph') {
+      await route.fulfill(
+        json({
+          nodes: [
+            {
+              id: 'memory_101',
+              type: 'memory',
+              label: 'Topbar centre memory',
+              depth: 0,
+              data: { id: 101, importance: 5 },
+            },
+            {
+              id: 'memory_102',
+              type: 'memory',
+              label: 'Topbar neighbour memory',
+              depth: 1,
+              data: { id: 102, importance: 5 },
+            },
+          ],
+          edges: [
+            {
+              id: 'memory_101_memory_102',
+              source: 'memory_101',
+              target: 'memory_102',
+              type: 'memory_link',
+              data: null,
+            },
+          ],
+          meta: { center_node_id: 'memory_101', depth: 1, truncated: false, node_types: [] },
+        }),
+      )
+      return
+    }
+    if (url.pathname === '/api/v1/memories/101') {
+      await route.fulfill(
+        json({
+          id: 101,
+          title: 'Topbar centre memory',
+          content: 'Synthetic.',
+          importance: 5,
+          keywords: [],
+          tags: [],
+          project_ids: [],
+          linked_memory_ids: [102],
+        }),
+      )
+      return
+    }
+    await route.fulfill(json({ error: 'unexpected test request' }, 500))
+  })
+
+  for (const width of [1024, 1440, 2050, 2100]) {
+    await page.setViewportSize({ width, height: 900 })
+    await page.goto('/#/graph?node=memory_101&depth=1&budget=250')
+    await expect(page.locator('canvas')).toBeVisible({ timeout: 15_000 })
+    // Closing the detail surfaces the show-detail pill in the top
+    // bar: the widest focused row state.
+    const closeDetail = page.getByRole('button', { name: 'Close detail' })
+    if (await closeDetail.isVisible().catch(() => false)) await closeDetail.click()
+    await page.waitForTimeout(400)
+    const metrics = await page.evaluate(() => {
+      const section = document.querySelector('[aria-label="Graph canvas"]')
+      const sectionRect = section?.getBoundingClientRect()
+      const controls = section
+        ? [...section.querySelectorAll('button, a, input, select')]
+            .map((element) => {
+              const rect = element.getBoundingClientRect()
+              const name =
+                element.getAttribute('aria-label') ??
+                element.textContent?.trim().slice(0, 32) ??
+                element.tagName
+              return {
+                name,
+                top: rect.top,
+                bottom: rect.bottom,
+                left: rect.left,
+                right: rect.right,
+                width: rect.width,
+              }
+            })
+            .filter(
+              (control) =>
+                control.width > 0 &&
+                sectionRect !== undefined &&
+                control.top >= sectionRect.top &&
+                control.top < sectionRect.top + 60,
+            )
+        : []
+      const clipped = controls
+        .filter(
+          (control) =>
+            sectionRect !== undefined &&
+            (control.right > sectionRect.right + 1 || control.left < sectionRect.left - 1),
+        )
+        .map((control) => control.name)
+      return {
+        docOverflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+        clipped,
+        hasDepthInline: controls.some((control) => control.name === 'Depth 1'),
+        hasMore: controls.some((control) => control.name === 'More actions'),
+        sectionRight: sectionRect ? Math.round(sectionRect.right) : -1,
+      }
+    })
+    expect(metrics.docOverflow, `width ${width}`).toBeLessThanOrEqual(1)
+    expect(metrics.clipped, `width ${width}: ${metrics.clipped.join(', ')}`).toEqual([])
+    expect(metrics.hasDepthInline || metrics.hasMore, `width ${width}`).toBe(true)
+    if (width === 2100) expect(metrics.hasDepthInline).toBe(true)
+  }
+})
+
+test('activity access highlight rings the accessed node briefly in sequential load', async ({
+  page,
+}) => {
+  // Registered after the file's beforeEach stub, so this stream-on
+  // capabilities answer wins for this test.
+  await page.route('**/.well-known', (route) =>
+    route.fulfill(
+      json({
+        schema_version: 1,
+        capabilities: { planning: true, skills: true, files: true, activity_stream: true },
+      }),
+    ),
+  )
+  await page.route('**/health', (route) =>
+    route.fulfill(json({ status: 'healthy', service: 'Forgetful' })),
+  )
+  await page.route('**/api/v1/**', async (route) => {
+    const url = new URL(route.request().url())
+    if (url.pathname === '/api/v1/auth/info') {
+      await route.fulfill(json({ authEnabled: false, authMode: 'disabled' }))
+      return
+    }
+    if (url.pathname === '/.well-known') {
+      await route.fulfill(
+        json({
+          schema_version: 1,
+          capabilities: { planning: true, skills: true, files: true, activity_stream: true },
+        }),
+      )
+      return
+    }
+    if (url.pathname === '/api/v1/activity/stream') {
+      const payload = {
+        seq: 21,
+        entity_type: 'memory',
+        entity_id: 102,
+        action: 'read',
+        actor: 'stream',
+        created_at: '2026-01-04T00:00:00Z',
+      }
+      await route.fulfill({
+        status: 200,
+        contentType: 'text/event-stream',
+        body: `event: activity\ndata: ${JSON.stringify(payload)}\n\n`,
+      })
+      return
+    }
+    if (url.pathname === '/api/v1/graph') {
+      await route.fulfill(
+        json({
+          nodes: [
+            {
+              id: 'memory_101',
+              type: 'memory',
+              label: 'Highlight centre memory',
+              data: { id: 101, importance: 5 },
+            },
+            {
+              id: 'memory_102',
+              type: 'memory',
+              label: 'Highlight accessed memory',
+              data: { id: 102, importance: 5 },
+            },
+            {
+              id: 'project_7',
+              type: 'project',
+              label: 'Highlight project',
+              data: { id: 7 },
+            },
+          ],
+          edges: [
+            {
+              id: 'memory_101_memory_102',
+              source: 'memory_101',
+              target: 'memory_102',
+              type: 'memory_link',
+            },
+            {
+              id: 'memory_102_project_7',
+              source: 'memory_102',
+              target: 'project_7',
+              type: 'memory_project',
+            },
+          ],
+          meta: {
+            memory_count: 2,
+            total_memory_count: 2,
+            offset: Number(url.searchParams.get('offset') ?? 0),
+            limit: Number(url.searchParams.get('limit') ?? 100),
+            has_more: false,
+            entity_count: 0,
+            project_count: 1,
+            document_count: 0,
+            code_artifact_count: 0,
+            file_count: 0,
+            skill_count: 0,
+            plan_count: 0,
+            task_count: 0,
+            edge_count: 2,
+          },
+        }),
+      )
+      return
+    }
+    if (url.pathname === '/api/v1/activity') {
+      await route.fulfill(json({ events: [], total: 0, limit: 20, offset: 0 }))
+      return
+    }
+    await route.fulfill(json({ error: 'unexpected test request' }, 500))
+  })
+
+  await page.goto('/#/graph?load=sequential')
+  await expect(page.locator('canvas')).toBeVisible({ timeout: 15_000 })
+  await expect(page.getByRole('button', { name: /Highlight accessed memory/ })).toBeVisible()
+  const highlighted = page.locator('[data-access-highlight="memory_102"]')
+  await expect(highlighted).toHaveCount(1, { timeout: 15_000 })
+  const countAccessPixels = () =>
+    page.locator('canvas').evaluate((canvas: HTMLCanvasElement) => {
+      const context = canvas.getContext('2d')
+      if (!context) throw new Error('Canvas context missing')
+      const pixels = context.getImageData(0, 0, canvas.width, canvas.height).data
+      let count = 0
+      for (let offset = 0; offset < pixels.length; offset += 4) {
+        // Light-theme access ring #b45309 (180, 83, 9), antialiased edges
+        // counted with the same small tolerance as the colour asserts above.
+        if (
+          Math.abs((pixels[offset] ?? 0) - 180) < 8 &&
+          Math.abs((pixels[offset + 1] ?? 0) - 83) < 8 &&
+          Math.abs((pixels[offset + 2] ?? 0) - 9) < 8
+        ) {
+          count += 1
+        }
+      }
+      return count
+    })
+  await expect.poll(countAccessPixels, { timeout: 15_000 }).toBeGreaterThan(0)
+  // Selecting another node keeps its own detail working while the
+  // access highlight is live; the camera and selection are untouched
+  // by the highlight itself.
+  await page.getByRole('button', { name: /Highlight centre memory/ }).click()
+  await expect(page.getByText('Select a node to inspect its record.')).toHaveCount(0)
+  // The highlight expires on its own shortly after.
+  await expect
+    .poll(async () => page.locator('[data-access-highlight]').count(), { timeout: 15_000 })
+    .toBe(0)
+  await expect.poll(countAccessPixels, { timeout: 15_000 }).toBe(0)
+  // The toggle switches the feature off (and back on).
+  const toggle = page.getByRole('button', { name: 'Toggle activity access highlight' })
+  await expect(toggle).toHaveAttribute('aria-pressed', 'true')
+  await toggle.click()
+  await expect(toggle).toHaveAttribute('aria-pressed', 'false')
 })

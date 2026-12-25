@@ -1910,8 +1910,22 @@ describe('graph obsolete filter', () => {
               label: 'Synthetic project',
               data: { id: 7 },
             },
+            {
+              id: 'project_8',
+              type: 'project',
+              label: 'Isolated obsolete project',
+              data: { id: 8 },
+            },
           ],
-          edges: [],
+          edges: [
+            {
+              id: 'memory_102_project_7',
+              source: 'memory_102',
+              target: 'project_7',
+              type: 'memory_project',
+              data: null,
+            },
+          ],
           meta: {
             memory_count: 2,
             total_memory_count: 2,
@@ -1919,43 +1933,83 @@ describe('graph obsolete filter', () => {
             limit: 100,
             has_more: false,
             entity_count: 0,
-            project_count: 1,
+            project_count: 2,
             document_count: 0,
             code_artifact_count: 0,
             file_count: 0,
             skill_count: 0,
             plan_count: 0,
             task_count: 0,
-            edge_count: 0,
+            edge_count: 1,
           },
         }),
     },
     ...shellRoutes(false, false, true),
   ]
 
+  const graphRequests = (fetcher: ReturnType<typeof installFetchStub>) =>
+    fetcher.requests.filter((request) => request.url.pathname === '/api/v1/graph')
+
   it('defaults to not obsolete on the graph', async () => {
     window.history.replaceState(null, '', '/#/graph')
-    installFetchStub(obsoleteOverviewRoutes())
+    const fetcher = installFetchStub(obsoleteOverviewRoutes())
     render(<App />)
     expect(await screen.findByRole('button', { name: /Current graph memory/ })).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /Obsolete graph memory/ })).not.toBeInTheDocument()
     expect(screen.getByLabelText('Graph obsolete filter')).toHaveValue('')
+    // The default request carries no obsolete parameter at all.
+    await waitFor(() => expect(graphRequests(fetcher).length).toBeGreaterThan(0))
+    for (const request of graphRequests(fetcher)) {
+      expect(request.url.searchParams.get('obsolete')).toBeNull()
+    }
   })
 
   it('graphObsolete=all shows obsolete memories', async () => {
     window.history.replaceState(null, '', '/#/graph?graphObsolete=all')
-    installFetchStub(obsoleteOverviewRoutes())
+    const fetcher = installFetchStub(obsoleteOverviewRoutes())
     render(<App />)
     expect(await screen.findByRole('button', { name: /Obsolete graph memory/ })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: /Current graph memory/ })).toBeInTheDocument()
+    await waitFor(() => expect(graphRequests(fetcher).length).toBeGreaterThan(0))
+    for (const request of graphRequests(fetcher)) {
+      expect(request.url.searchParams.get('obsolete')).toBe('all')
+    }
   })
 
   it('graphObsolete=only shows only obsolete memories', async () => {
     window.history.replaceState(null, '', '/#/graph?graphObsolete=only')
-    installFetchStub(obsoleteOverviewRoutes())
+    const fetcher = installFetchStub(obsoleteOverviewRoutes())
     render(<App />)
     expect(await screen.findByRole('button', { name: /Obsolete graph memory/ })).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /Current graph memory/ })).not.toBeInTheDocument()
+    await waitFor(() => expect(graphRequests(fetcher).length).toBeGreaterThan(0))
+    for (const request of graphRequests(fetcher)) {
+      expect(request.url.searchParams.get('obsolete')).toBe('only')
+    }
+  })
+
+  it('graphObsolete=only keeps neighbours of obsolete memories, not isolated projects', async () => {
+    window.history.replaceState(null, '', '/#/graph?graphObsolete=only')
+    installFetchStub(obsoleteOverviewRoutes())
+    render(<App />)
+    expect(await screen.findByRole('button', { name: /Obsolete graph memory/ })).toBeInTheDocument()
+    // project_7 neighbours the obsolete memory, so it is kept.
+    expect(screen.getByRole('button', { name: /Synthetic project/ })).toBeInTheDocument()
+    // project_8 neighbours nothing kept, so only mode drops it even
+    // though the project type itself is enabled.
+    expect(
+      screen.queryByRole('button', { name: /Isolated obsolete project/ }),
+    ).not.toBeInTheDocument()
+  })
+
+  it('the obsolete control lives in the top bar, not In this view', async () => {
+    window.history.replaceState(null, '', '/#/graph')
+    installFetchStub(obsoleteOverviewRoutes())
+    render(<App />)
+    expect(await screen.findByRole('button', { name: /Current graph memory/ })).toBeInTheDocument()
+    expect(screen.getByLabelText('Graph obsolete filter')).toBeInTheDocument()
+    const inView = screen.getByRole('region', { name: 'In this view' })
+    expect(within(inView).queryByLabelText('Graph obsolete filter')).toBeNull()
   })
 
   it('the graph select writes graphObsolete and never the browser flag', async () => {
@@ -1968,6 +2022,128 @@ describe('graph obsolete filter', () => {
     await waitFor(() => expect(window.location.hash).toContain('graphObsolete=only'))
     expect(window.location.hash).not.toContain('&obsolete=only')
     expect(await screen.findByRole('button', { name: /Obsolete graph memory/ })).toBeInTheDocument()
+  })
+
+  const focusedObsoleteRoutes = (): RouteStub[] => [
+    {
+      match: '/api/v1/graph/subgraph',
+      handler: () =>
+        jsonResponse({
+          nodes: [
+            {
+              id: 'memory_101',
+              type: 'memory',
+              label: 'Focused centre memory',
+              depth: 0,
+              data: { id: 101, importance: 5, is_obsolete: false },
+            },
+            {
+              id: 'memory_102',
+              type: 'memory',
+              label: 'Obsolete neighbour memory',
+              depth: 1,
+              data: { id: 102, importance: 5, is_obsolete: true },
+            },
+            {
+              id: 'memory_103',
+              type: 'memory',
+              label: 'Live neighbour memory',
+              depth: 1,
+              data: { id: 103, importance: 5, is_obsolete: false },
+            },
+            {
+              id: 'project_7',
+              type: 'project',
+              label: 'Neighbour project',
+              depth: 1,
+              data: { id: 7 },
+            },
+            {
+              id: 'project_8',
+              type: 'project',
+              label: 'Isolated focused project',
+              depth: 1,
+              data: { id: 8 },
+            },
+          ],
+          edges: [
+            {
+              id: 'memory_101_memory_102',
+              source: 'memory_101',
+              target: 'memory_102',
+              type: 'memory_link',
+              data: null,
+            },
+            {
+              id: 'memory_102_memory_103',
+              source: 'memory_102',
+              target: 'memory_103',
+              type: 'memory_link',
+              data: null,
+            },
+            {
+              id: 'memory_102_project_7',
+              source: 'memory_102',
+              target: 'project_7',
+              type: 'memory_project',
+              data: null,
+            },
+          ],
+          meta: {
+            center_node_id: 'memory_101',
+            depth: 1,
+            node_types: ['memory', 'project'],
+            max_nodes: 100,
+            edge_count: 3,
+            truncated: false,
+          },
+        }),
+    },
+    {
+      match: '/api/v1/memories/101',
+      handler: () => jsonResponse(memory(101, { title: 'Focused centre memory' })),
+    },
+    ...shellRoutes(false, false, true),
+  ]
+
+  it('focused subgraph sends obsolete=only, keeps the centre and kept neighbours', async () => {
+    window.history.replaceState(null, '', '/#/graph?node=memory_101&graphObsolete=only')
+    const fetcher = installFetchStub(focusedObsoleteRoutes())
+    render(<App />)
+    expect(
+      await screen.findByRole('button', { name: /Obsolete neighbour memory/ }),
+    ).toBeInTheDocument()
+    // The centre stays (it is the focussed record) and the live
+    // memory joined to the obsolete neighbour is a kept neighbour.
+    expect(screen.getByRole('button', { name: /Live neighbour memory/ })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /Neighbour project/ })).toBeInTheDocument()
+    expect(
+      screen.queryByRole('button', { name: /Isolated focused project/ }),
+    ).not.toBeInTheDocument()
+    const subgraphRequests = fetcher.requests.filter(
+      (request) => request.url.pathname === '/api/v1/graph/subgraph',
+    )
+    expect(subgraphRequests.length).toBeGreaterThan(0)
+    for (const request of subgraphRequests) {
+      expect(request.url.searchParams.get('obsolete')).toBe('only')
+    }
+  })
+
+  it('focused subgraph sends obsolete=all and shows obsolete neighbours', async () => {
+    window.history.replaceState(null, '', '/#/graph?node=memory_101&graphObsolete=all')
+    const fetcher = installFetchStub(focusedObsoleteRoutes())
+    render(<App />)
+    expect(
+      await screen.findByRole('button', { name: /Obsolete neighbour memory/ }),
+    ).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /Live neighbour memory/ })).toBeInTheDocument()
+    const subgraphRequests = fetcher.requests.filter(
+      (request) => request.url.pathname === '/api/v1/graph/subgraph',
+    )
+    expect(subgraphRequests.length).toBeGreaterThan(0)
+    for (const request of subgraphRequests) {
+      expect(request.url.searchParams.get('obsolete')).toBe('all')
+    }
   })
 })
 
