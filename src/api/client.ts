@@ -448,6 +448,14 @@ export function getGraphOverview(
      *  params and answer paginated — callers must check meta). */
     projection?: 'compact'
     maxNodes?: number
+    /**
+     * Graph obsolete mode, sent as the `obsolete` query parameter:
+     * `all` includes obsolete memories alongside current ones, `only`
+     * returns obsolete memories (with the neighbours the server keeps
+     * for them). Absent means the default not-obsolete view, which is
+     * also what a server that predates the parameter answers.
+     */
+    obsolete?: 'all' | 'only' | null
   },
   signal?: AbortSignal,
 ): Promise<GraphOverviewResponse> {
@@ -462,13 +470,20 @@ export function getGraphOverview(
       cross_page_edges: params.crossPageEdges === false ? 'false' : 'true',
       projection: params.projection,
       max_nodes: params.maxNodes,
+      obsolete: params.obsolete ?? null,
     }),
     signal,
   )
 }
 
 export function getSubgraph(
-  params: { nodeId: string; depth: number; maxNodes: number },
+  params: {
+    nodeId: string
+    depth: number
+    maxNodes: number
+    /** Graph obsolete mode (`obsolete` query parameter); absent is the default not-obsolete view. */
+    obsolete?: 'all' | 'only' | null
+  },
   signal?: AbortSignal,
 ): Promise<SubgraphResponse> {
   const query = new URLSearchParams({
@@ -476,6 +491,7 @@ export function getSubgraph(
     depth: String(params.depth),
     max_nodes: String(params.maxNodes),
   })
+  if (params.obsolete) query.set('obsolete', params.obsolete)
   return getJson<SubgraphResponse>(`${apiRoot()}/graph/subgraph?${query.toString()}`, signal)
 }
 

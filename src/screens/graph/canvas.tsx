@@ -52,6 +52,7 @@ export function GraphCanvasPanel({
   loadMode,
   depth,
   onUserInteracted,
+  accessHighlightId = null,
 }: {
   nodes: GraphNodeRecord[]
   edges: SubgraphEdge[]
@@ -64,6 +65,7 @@ export function GraphCanvasPanel({
   loadMode?: GraphLoadMode
   depth?: number
   onUserInteracted?: () => void
+  accessHighlightId?: string | null
 }) {
   return (
     <div className="absolute inset-0" aria-busy={loading || undefined}>
@@ -89,6 +91,7 @@ export function GraphCanvasPanel({
           loadMode={loadMode}
           depth={depth}
           onUserInteracted={onUserInteracted}
+          accessHighlightId={accessHighlightId}
         />
       </Suspense>
       {loading && (
@@ -664,6 +667,9 @@ export function GraphBoardSection({
   onNewTask,
   onCanvasUserInteracted,
   reframePaused,
+  accessHighlightId = null,
+  accessHighlightEnabled = false,
+  onToggleAccessHighlight,
   onLoadModeChange,
   onBatchSizeChange,
   focusDetailLabel,
@@ -721,6 +727,9 @@ export function GraphBoardSection({
   onNewTask?: () => void
   onCanvasUserInteracted?: () => void
   reframePaused?: boolean
+  accessHighlightId?: string | null
+  accessHighlightEnabled?: boolean
+  onToggleAccessHighlight?: () => void
   onLoadModeChange?: (mode: GraphLoadMode) => void
   onBatchSizeChange?: (batchSize: number) => void
   focusDetailLabel?: string | null
@@ -849,7 +858,15 @@ export function GraphBoardSection({
               boardEclipsed ? 'invisible absolute inset-0 pointer-events-none' : 'absolute inset-0'
             }
           >
-            <GraphCanvasPanel
+            {reframePaused && (
+            <p
+              role="status"
+              className="absolute bottom-14 left-1/2 z-10 -translate-x-1/2 rounded-full border border-line-dark bg-surface-raised px-3 py-1 text-[11px] whitespace-nowrap text-ink-soft shadow-sm"
+            >
+              Automatic reframing paused — you took the camera
+            </p>
+          )}
+          <GraphCanvasPanel
               nodes={merge.mergedNodes}
               edges={merge.mergedEdges}
               selectedId={effectiveId}
@@ -860,6 +877,7 @@ export function GraphBoardSection({
               loading={graphLoading}
               loadMode={route.loadMode}
               onUserInteracted={onCanvasUserInteracted}
+              accessHighlightId={accessHighlightId}
               depth={route.depth}
             />
           </div>
@@ -889,6 +907,8 @@ export function GraphBoardSection({
           onToggleStreamPanel={onToggleStreamPanel}
           streamStatus={streamStatus}
           streamPaused={streamPaused}
+          accessHighlightEnabled={accessHighlightEnabled}
+          onToggleAccessHighlight={onToggleAccessHighlight}
         />
         {!boardEclipsed && (
           <div

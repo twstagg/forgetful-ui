@@ -6,7 +6,7 @@ import type {
   SubgraphEdge,
 } from '../../api/types'
 import { isGraphNodeType } from '../../lib/graphStyle'
-import type { GraphLoadMode } from '../../router'
+import type { GraphLoadMode, GraphObsoleteFilter } from '../../router'
 import {
   graphNumber,
   OVERVIEW_PAGE_SIZE,
@@ -73,9 +73,10 @@ async function fetchOverviewPage(
   limit: number,
   crossPageEdges: boolean,
   signal: AbortSignal,
+  obsolete: GraphObsoleteFilter | null = null,
 ): Promise<OverviewPage> {
   const response = await getGraphOverview(
-    { nodeTypes, projectId, limit, offset, crossPageEdges },
+    { nodeTypes, projectId, limit, offset, crossPageEdges, obsolete },
     signal,
   )
   if (
@@ -151,7 +152,12 @@ function overviewDataFromPage(
   page: OverviewPage,
   loadedMemories: number,
   pages: number,
-  options: { memoryBudget: number | null; crossPageEdges: boolean; pageLimit: number },
+  options: {
+    memoryBudget: number | null
+    crossPageEdges: boolean
+    pageLimit: number
+    obsolete?: GraphObsoleteFilter | null
+  },
 ): OverviewData {
   const stoppedByBudget = options.memoryBudget !== null && loadedMemories >= options.memoryBudget
   return {
@@ -172,6 +178,7 @@ function overviewDataFromPage(
     projection: null,
     nodesTotal: null,
     edgesTotal: null,
+    obsolete: options.obsolete ?? null,
   }
 }
 
@@ -194,13 +201,14 @@ export function loadGraphOverview(
     onPartial?: (data: OverviewData) => void
     loadMode?: GraphLoadMode
     batchSize?: number
+    obsolete?: GraphObsoleteFilter | null
   },
 ): Promise<OverviewData> {
   // Concurrent identical loads (StrictMode remounts) share one
   // in-flight whole-corpus walk on a detached signal, with
   // progress/partial callbacks fanned out to every caller;
   // entries evict on settle so a later reload walks afresh.
-  const key = `${nodeTypes.join(',')}|${projectId ?? ''}|${options.memoryBudget ?? ''}|${options.crossPageEdges}|${options.loadMode ?? 'compact'}|${options.batchSize ?? 6}`
+  const key = `${nodeTypes.join(',')}|${projectId ?? ''}|${options.memoryBudget ?? ''}|${options.crossPageEdges}|${options.loadMode ?? 'compact'}|${options.batchSize ?? 6}|${options.obsolete ?? ''}`
   const existing = inFlightOverviewLoads.get(key)
   if (existing) {
     existing.progress.add(onProgress)
@@ -271,6 +279,7 @@ async function fetchCompactOverview(
   projectId: number | null,
   maxNodes: number | undefined,
   signal: AbortSignal,
+  obsolete: GraphObsoleteFilter | null = null,
 ): Promise<OverviewData | null> {
   if (compactUnsupported) return null
   let response: Awaited<ReturnType<typeof getGraphOverview>>
@@ -286,6 +295,7 @@ async function fetchCompactOverview(
         crossPageEdges: true,
         projection: 'compact',
         maxNodes,
+        obsolete,
       },
       signal,
     )
@@ -343,6 +353,7 @@ async function fetchCompactOverview(
     projection: 'compact',
     nodesTotal: graphNumber(meta.nodes_total),
     edgesTotal: graphNumber(meta.edges_total),
+    obsolete,
   }
 }
 
@@ -357,6 +368,7 @@ async function loadGraphOverviewOnce(
     onPartial?: (data: OverviewData) => void
     loadMode?: GraphLoadMode
     batchSize?: number
+    obsolete?: GraphObsoleteFilter | null
   },
 ): Promise<OverviewData> {
   // Load mode is its own control, separate from the cross-page
@@ -374,6 +386,7 @@ async function loadGraphOverviewOnce(
       projectId,
       options.memoryBudget ?? undefined,
       signal,
+      options.obsolete ?? null,
     )
     if (compact !== null) {
       onProgress({
@@ -401,6 +414,7 @@ async function loadGraphOverviewOnce(
     OVERVIEW_PAGE_SIZE,
     options.crossPageEdges,
     signal,
+    options.obsolete ?? null,
   )
   const total = first.totalMemories
   const target = Math.min(total, ceiling)
@@ -451,6 +465,7 @@ async function loadGraphOverviewOnce(
       projection: null,
       nodesTotal: null,
       edgesTotal: null,
+      obsolete: options.obsolete ?? null,
     }
   }
   // Publish paints at a frame cadence: assembly stays synchronous
@@ -529,6 +544,7 @@ async function loadGraphOverviewOnce(
           OVERVIEW_PAGE_SIZE,
           options.crossPageEdges,
           signal,
+          options.obsolete ?? null,
         )
         slots.push(page)
         data = publish()
@@ -549,6 +565,7 @@ async function loadGraphOverviewOnce(
         OVERVIEW_PAGE_SIZE,
         options.crossPageEdges,
         signal,
+        options.obsolete ?? null,
       )
       const freshMemories = page.nodes.filter(
         (node) => node.type === 'memory' && !beforeIds.has(node.id),
@@ -577,7 +594,13 @@ export async function loadMoreOverviewPage(
     // larger and merge additively (same ids keep positions).
     const nextMax = Math.min(COMPACT_MAX_NODES_CAP, Math.max(current.nodes.length * 2, 2000))
     if (nextMax <= current.nodes.length) return current
-    const bigger = await fetchCompactOverview(nodeTypes, projectId, nextMax, signal)
+    const bigger = await fetchCompactOverview(
+      nodeTypes,
+      projectId,
+      nextMax,
+      signal,
+      current.obsolete ?? null,
+    )
     if (bigger === null) return current
     const knownNodeIds = new Set(current.nodes.map((node) => node.id))
     const knownEdgeIds = new Set(current.edges.map((edge) => edge.id))
@@ -604,6 +627,7 @@ export async function loadMoreOverviewPage(
     limit,
     current.crossPageEdges,
     signal,
+    current.obsolete ?? null,
   )
   const knownNodeIds = new Set(current.nodes.map((node) => node.id))
   const knownEdgeIds = new Set(current.edges.map((edge) => edge.id))
@@ -630,5 +654,6 @@ export async function loadMoreOverviewPage(
     memoryBudget: current.memoryBudget,
     crossPageEdges: current.crossPageEdges,
     pageLimit: current.pageLimit,
+    obsolete: current.obsolete ?? null,
   })
 }
