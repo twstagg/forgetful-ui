@@ -302,12 +302,15 @@ export const SEMANTIC_SEARCH_K = 10
 export function searchMemoriesSemantic(
   query: string,
   signal?: AbortSignal,
+  obsolete?: 'all' | 'only' | null,
 ): Promise<MemorySemanticSearchResponse> {
   // Deliberately no query_context in the body: HTTP callers must be able to
   // search by meaning alone (ScottRBK/forgetful#268). Do not add a placeholder.
+  // The obsolete mode rides along only when the caller chose one, so the
+  // default (not obsolete) request is byte-identical to the historical one.
   return postJson<MemorySemanticSearchResponse>(
     `${apiRoot()}/memories/search`,
-    { query, k: SEMANTIC_SEARCH_K },
+    { query, k: SEMANTIC_SEARCH_K, ...(obsolete ? { obsolete } : {}) },
     signal,
   )
 }
@@ -429,6 +432,14 @@ export function getGraphOverview(
      *  params and answer paginated — callers must check meta). */
     projection?: 'compact'
     maxNodes?: number
+    /**
+     * Graph obsolete mode, sent as the `obsolete` query parameter:
+     * `all` includes obsolete memories alongside current ones, `only`
+     * returns obsolete memories (with the neighbours the server keeps
+     * for them). Absent means the default not-obsolete view, which is
+     * also what a server that predates the parameter answers.
+     */
+    obsolete?: 'all' | 'only' | null
   },
   signal?: AbortSignal,
 ): Promise<GraphOverviewResponse> {
@@ -443,13 +454,20 @@ export function getGraphOverview(
       cross_page_edges: params.crossPageEdges === false ? 'false' : 'true',
       projection: params.projection,
       max_nodes: params.maxNodes,
+      obsolete: params.obsolete ?? null,
     }),
     signal,
   )
 }
 
 export function getSubgraph(
-  params: { nodeId: string; depth: number; maxNodes: number },
+  params: {
+    nodeId: string
+    depth: number
+    maxNodes: number
+    /** Graph obsolete mode (`obsolete` query parameter); absent is the default not-obsolete view. */
+    obsolete?: 'all' | 'only' | null
+  },
   signal?: AbortSignal,
 ): Promise<SubgraphResponse> {
   const query = new URLSearchParams({
@@ -457,6 +475,7 @@ export function getSubgraph(
     depth: String(params.depth),
     max_nodes: String(params.maxNodes),
   })
+  if (params.obsolete) query.set('obsolete', params.obsolete)
   return getJson<SubgraphResponse>(`${apiRoot()}/graph/subgraph?${query.toString()}`, signal)
 }
 

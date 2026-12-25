@@ -16,7 +16,12 @@ import {
   RightColumn,
 } from './graph/columns'
 import { useFocusedGraph, useOverviewGraph } from './graph/data'
-import { ActivityStreamProvider, useMergedGraph, useNodeDetail } from './graph/patching'
+import {
+  ActivityStreamProvider,
+  accessHighlightNodeId,
+  useMergedGraph,
+  useNodeDetail,
+} from './graph/patching'
 import {
   selectedPlanTaskFor,
   useBareBrowserIdProbe,
@@ -259,12 +264,14 @@ function GraphShellOverview({
           scopedProjectId: route.projectId ?? (focus?.type === 'project' ? focus.id : null),
           budgetCap: route.budget === 'all' ? null : (route.budget ?? MAX_NODES),
           requireConnection: true,
+          obsolete: route.graphObsolete,
         }
       : {
           includedTypes: new Set(ov.effectiveTypes),
           scopedProjectId: route.projectId,
           budgetCap: typeof route.budget === 'number' ? route.budget : null,
           requireConnection: false,
+          obsolete: route.graphObsolete,
         },
   })
   mergeRef.current = merge
@@ -780,6 +787,48 @@ function GraphShellOverview({
   // unexplained.
   const [reframePaused, setReframePaused] = useState(false)
   const handleCanvasUserInteracted = useCallback(() => setReframePaused(true), [])
+  // Activity-access highlight: a read/query frame briefly rings the
+  // accessed node (and warms its edges) on the canvas. Purely
+  // visual — no camera move, no selection, no reload — so it works
+  // in every load mode while the graph stitches, pans or zooms,
+  // and expires on a short timer. Toggling it off clears any live
+  // highlight at once. Hover/selection highlights still win in the
+  // canvas drawing where they overlap.
+  const [accessHighlightEnabled, setAccessHighlightEnabled] = useState(true)
+  const [accessHighlightId, setAccessHighlightId] = useState<string | null>(null)
+  const accessHighlightTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const accessHighlightSeqRef = useRef<number | null>(null)
+  useEffect(() => {
+    const frame = stream.lastEvent
+    if (!accessHighlightEnabled) {
+      setAccessHighlightId(null)
+      // Accesses that arrive while the highlight is off are consumed,
+      // not replayed when it is switched back on.
+      if (frame !== null) accessHighlightSeqRef.current = frame.seq
+      return
+    }
+    if (!liveUpdates) return
+    if (frame === null || frame.seq === accessHighlightSeqRef.current) return
+    const nodeId = accessHighlightNodeId(frame)
+    if (nodeId === null) return
+    accessHighlightSeqRef.current = frame.seq
+    setAccessHighlightId(nodeId)
+    if (accessHighlightTimerRef.current !== null) {
+      clearTimeout(accessHighlightTimerRef.current)
+    }
+    accessHighlightTimerRef.current = setTimeout(() => setAccessHighlightId(null), 3000)
+  }, [stream.lastEvent, accessHighlightEnabled, liveUpdates])
+  useEffect(
+    () => () => {
+      if (accessHighlightTimerRef.current !== null) {
+        clearTimeout(accessHighlightTimerRef.current)
+      }
+    },
+    [],
+  )
+  const toggleAccessHighlight = useCallback(() => {
+    setAccessHighlightEnabled((value) => !value)
+  }, [])
   const wasGraphLoadingRef = useRef(false)
   useEffect(() => {
     // A new load re-arms automatic reframing (and clears the notice).
@@ -911,6 +960,9 @@ function GraphShellOverview({
             boardLiveSeq={boardLiveSeq}
             onCanvasUserInteracted={handleCanvasUserInteracted}
             reframePaused={reframePaused && route.loadMode !== 'compact'}
+            accessHighlightId={accessHighlightId}
+            accessHighlightEnabled={accessHighlightEnabled}
+            onToggleAccessHighlight={toggleAccessHighlight}
             onLoadModeChange={onLoadModeChange}
             onBatchSizeChange={onBatchSizeChange}
             focusDetailLabel={focusDetailLabel}

@@ -218,6 +218,8 @@ export interface OverviewData {
   nodesTotal: number | null
   /** Server-reported whole-graph edge total (compact meta), when known. */
   edgesTotal: number | null
+  /** Graph obsolete mode this data was fetched with (null = not obsolete). */
+  obsolete?: 'all' | 'only' | null
 }
 
 export interface OverviewProgress {
@@ -558,6 +560,8 @@ export interface GraphActivityScope {
   scopedProjectId: number | null
   budgetCap: number | null
   requireConnection: boolean
+  /** Graph obsolete mode for live subgraph fetches; null is not-obsolete. */
+  obsolete?: 'all' | 'only' | null
 }
 
 /**

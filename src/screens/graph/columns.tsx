@@ -784,29 +784,6 @@ export function RightColumn({
               API; other types scope by returned links. Tasks require Plans when filtering by
               project.
             </p>
-            <div className="mt-2 flex items-center gap-2 text-[11px] text-ink-soft">
-              <label htmlFor="graph-obsolete-filter">Obsolete</label>
-              <select
-                id="graph-obsolete-filter"
-                aria-label="Graph obsolete filter"
-                className="field max-w-[170px]"
-                value={route.graphObsolete ?? ''}
-                onChange={(event) =>
-                  navigate(
-                    graphRouteHref(route, {
-                      graphObsolete:
-                        event.target.value === 'all' || event.target.value === 'only'
-                          ? event.target.value
-                          : null,
-                    }),
-                  )
-                }
-              >
-                <option value="">Not obsolete</option>
-                <option value="all">All</option>
-                <option value="only">Obsolete only</option>
-              </select>
-            </div>
             <GraphNodeTypeFilter
               route={route}
               capabilities={capabilities}

@@ -110,12 +110,25 @@ export function MemoriesScreen({
     setListState({ status: 'loading' })
     const semanticQuery = route.mode === 'semantic' ? route.q : null
     if (semanticQuery !== null && semanticQuery !== '') {
-      searchMemoriesSemantic(semanticQuery, controller.signal)
+      searchMemoriesSemantic(semanticQuery, controller.signal, route.obsolete)
         .then((response) => {
           if (!active || controller.signal.aborted) return
           const scores = Array.isArray(response.scores) ? response.scores : []
           const primary = Array.isArray(response.primary_memories) ? response.primary_memories : []
-          const memories = orderMemoriesBySemanticScores(primary, scores)
+          const ordered = orderMemoriesBySemanticScores(primary, scores)
+          // The obsolete mode rides the semantic request (above) and
+          // is enforced here as the second line for servers that
+          // ignore it: only mode keeps flagged obsolete primaries
+          // (when the response carries the flag at all), the default
+          // drops flagged obsolete primaries. Linked context rows
+          // are neighbours and stay as the server returned them.
+          const memories =
+            route.obsolete === 'only' &&
+            ordered.some((memory) => typeof memory.is_obsolete === 'boolean')
+              ? ordered.filter((memory) => memory.is_obsolete === true)
+              : route.obsolete === null
+                ? ordered.filter((memory) => memory.is_obsolete !== true)
+                : ordered
           const primaryIds = new Set(memories.map((memory) => memory.id))
           const linkedRaw = Array.isArray(response.linked_memories) ? response.linked_memories : []
           // Linked rows carry no scores (scores align with primary results
