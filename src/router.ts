@@ -78,6 +78,7 @@ export interface GraphRoute extends MemoryQuery {
   boardPlanId: number | null
   inViewParam: boolean | null
   streamParam: boolean | null
+  liveParam: boolean | null
   /** Hosted-panel filter state for the non-memory collections. */
   projectStatus: string | null
   projectRepo: string | null
@@ -357,6 +358,7 @@ function graphRouteFromParams(params: URLSearchParams, query: string): GraphRout
     boardPlanId: optionalPositiveInt(params.get('board')),
     inViewParam: params.get('inview') === '1' ? true : params.get('inview') === '0' ? false : null,
     streamParam: params.get('stream') === '1' ? true : params.get('stream') === '0' ? false : null,
+    liveParam: params.get('live') === '0' ? false : params.get('live') === '1' ? true : null,
     streamEntity: textParam(params, 'streamEntity'),
     streamAction: textParam(params, 'streamAction'),
     streamPage: positiveInt(params.get('streamPage'), 1),
@@ -735,6 +737,7 @@ export function graphHref(params: {
   boardPlanId?: number | null
   inViewParam?: boolean | null
   streamParam?: boolean | null
+  liveParam?: boolean | null
   streamEntity?: string | null
   streamAction?: string | null
   streamPage?: number
@@ -786,6 +789,12 @@ export function graphHref(params: {
         : params.inViewParam
           ? '1'
           : '0',
+    live:
+      params.liveParam === undefined || params.liveParam === null
+        ? null
+        : params.liveParam
+          ? '1'
+          : '0',
     streamEntity: params.streamEntity ?? null,
     streamAction: params.streamAction ?? null,
     streamPage: params.streamPage !== undefined && params.streamPage > 1 ? params.streamPage : null,
@@ -813,6 +822,7 @@ export function graphHref(params: {
         ['board', params.boardPlanId !== undefined],
         ['inview', params.inViewParam !== undefined],
         ['stream', params.streamParam !== undefined || params.streamOpen !== undefined],
+        ['live', params.liveParam !== undefined],
         ['planAnchor', params.planAnchorId !== undefined],
       ]
       let changed = false
@@ -862,6 +872,7 @@ export function graphRouteHref(
     boardPlanId?: number | null
     inViewParam?: boolean | null
     streamParam?: boolean | null
+    liveParam?: boolean | null
     streamEntity?: string | null
     streamAction?: string | null
     streamPage?: number
@@ -907,6 +918,7 @@ export function graphRouteHref(
     boardPlanId: overrides.boardPlanId === undefined ? route.boardPlanId : overrides.boardPlanId,
     inViewParam: overrides.inViewParam === undefined ? route.inViewParam : overrides.inViewParam,
     streamParam: overrides.streamParam === undefined ? route.streamParam : overrides.streamParam,
+    liveParam: overrides.liveParam === undefined ? route.liveParam : overrides.liveParam,
     streamEntity:
       overrides.streamEntity === undefined ? route.streamEntity : overrides.streamEntity,
     streamAction:
