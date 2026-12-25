@@ -150,7 +150,7 @@ export function SearchPanel({
   )
   const selectedKey = selectedTypes.join(',')
   const results = useApiData<SearchResults>(
-    `search-${q ?? ''}-${selectedKey}`,
+    `search-${q ?? ''}-${selectedKey}-${route.graphObsolete ?? ''}`,
     async (signal) => {
       const needle = (q ?? '').toLowerCase()
       const sections: SearchResults['sections'] = {}
@@ -182,16 +182,27 @@ export function SearchPanel({
                   q,
                   updatedFrom: null,
                   updatedTo: null,
+                  includeObsolete: route.graphObsolete !== null,
                 },
                 signal,
               )
+              // The graph obsolete mode governs search hits too: only
+              // mode shows flagged obsolete memories, all shows both,
+              // and the default drops flagged obsolete rows a stub or
+              // an older server might still return.
+              const visibleMemories =
+                route.graphObsolete === 'only'
+                  ? data.memories.filter((m) => m.is_obsolete === true)
+                  : route.graphObsolete === 'all'
+                    ? data.memories
+                    : data.memories.filter((m) => m.is_obsolete !== true)
               return {
-                items: data.memories.map((m) => ({
+                items: visibleMemories.map((m) => ({
                   id: m.id,
                   title: m.title,
                   meta: `${m.importance} importance`,
                 })),
-                total: data.total,
+                total: route.graphObsolete === 'only' ? visibleMemories.length : data.total,
               }
             }),
           )

@@ -55,24 +55,56 @@ const focusedCache = new Map<string, SubgraphResponse>()
 
 /** Test hygiene: module caches intentionally persist for the app session. */
 /**
- * Graph-side obsolete predicate (`graphObsolete` in the address,
+ * Graph-side obsolete filtering (`graphObsolete` in the address,
  * separate from the memory browser's list-local `obsolete` flag).
- * Obsolete is a memory-local lifecycle state, so other types
- * always pass. Records whose node data carries no `is_obsolete`
- * (overview and compact projections today) read as not obsolete:
- * the server already excludes obsolete memories from graph
- * responses by default, and until it sends the field (and an
- * include parameter) `all`/`only` are complete only where the
- * data carries the flag, such as focussed subgraphs.
+ * The mode is sent to the server as the `obsolete` parameter on
+ * every graph request (overview pages, the compact projection and
+ * focussed subgraphs), so `all` includes obsolete memories and
+ * `only` asks the server for obsolete memories. This client-side
+ * pass is the second line, for servers that answer with the flag
+ * on node data but ignore the parameter:
+ *
+ * - default (not obsolete): a memory flagged `is_obsolete` drops.
+ * - `all`: everything passes.
+ * - `only`: obsolete memories pass, plus their kept neighbours
+ *   (nodes joined to a kept obsolete memory by an edge, whatever
+ *   their type or obsolete flag), so the neighbourhood stays
+ *   readable. Isolated nodes — notably projects the overview
+ *   always carries — drop unless they neighbour a kept memory.
+ *   A focussed centre (`keepId`) always passes.
+ *
+ * When no memory in the response carries an `is_obsolete` flag at
+ * all, the server was asked with `obsolete=only` and filtered
+ * itself (graph node data does not always carry the flag), so the
+ * returned memories pass as kept obsolete memories instead of
+ * being dropped for lacking a field the server never sends.
  */
-export function passesGraphObsolete(
+export function graphObsoleteVisibleNodes(
   route: GraphRoute,
-  node: { type: GraphNodeType; data: Record<string, unknown> },
-): boolean {
-  if (node.type !== 'memory' || route.graphObsolete === 'all') return true
-  return route.graphObsolete === 'only'
-    ? node.data.is_obsolete === true
-    : node.data.is_obsolete !== true
+  nodes: GraphNodeRecord[],
+  edges: readonly SubgraphEdge[],
+  keepId: string | null = null,
+): GraphNodeRecord[] {
+  const mode = route.graphObsolete
+  if (mode === 'all') return nodes
+  if (mode === null) {
+    return nodes.filter(
+      (node) => node.id === keepId || node.type !== 'memory' || node.data.is_obsolete !== true,
+    )
+  }
+  const memories = nodes.filter((node) => node.type === 'memory')
+  const flagged = memories.filter((node) => typeof node.data.is_obsolete === 'boolean')
+  const keptMemories =
+    flagged.length === 0 ? memories : memories.filter((node) => node.data.is_obsolete === true)
+  const keptMemoryIds = new Set(keptMemories.map((node) => node.id))
+  const neighbourIds = new Set<string>()
+  for (const edge of edges) {
+    if (keptMemoryIds.has(edge.source)) neighbourIds.add(edge.target)
+    if (keptMemoryIds.has(edge.target)) neighbourIds.add(edge.source)
+  }
+  return nodes.filter(
+    (node) => node.id === keepId || keptMemoryIds.has(node.id) || neighbourIds.has(node.id),
+  )
 }
 
 export function clearGraphDataCaches(): void {
@@ -115,7 +147,7 @@ export function useOverviewGraph(route: GraphRoute, capabilities: CapabilityStat
     [capabilities],
   )
   const fetchTypeKey = fetchTypes.join(',')
-  const fetchKey = `${route.projectId ?? ''}|${route.budget ?? 'default'}|${route.crossPageEdges}|${route.loadMode}|${route.batchSize}|${fetchTypeKey}`
+  const fetchKey = `${route.projectId ?? ''}|${route.budget ?? 'default'}|${route.crossPageEdges}|${route.loadMode}|${route.batchSize}|${route.graphObsolete ?? ''}|${fetchTypeKey}`
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: route/capability/type changes reload
   useEffect(() => {
@@ -163,6 +195,7 @@ export function useOverviewGraph(route: GraphRoute, capabilities: CapabilityStat
         crossPageEdges: route.crossPageEdges,
         loadMode: route.loadMode,
         batchSize: route.batchSize,
+        obsolete: route.graphObsolete,
         onPartial: (data) => {
           if (!active || controller.signal.aborted) return
           cacheSet(overviewCache, fetchKey, data)
@@ -221,12 +254,10 @@ export function useOverviewGraph(route: GraphRoute, capabilities: CapabilityStat
     const hiddenTypes = new Set(route.hiddenNodeTypes)
     const visibleTypes = new Set(effectiveTypes)
     const hiddenGroups = new Set(route.hiddenEdgeGroups)
-    const nodes = scoped.nodes.filter(
-      (node) =>
-        visibleTypes.has(node.type) &&
-        !hiddenTypes.has(node.type) &&
-        passesGraphObsolete(route, node),
+    const typed = scoped.nodes.filter(
+      (node) => visibleTypes.has(node.type) && !hiddenTypes.has(node.type),
     )
+    const nodes = graphObsoleteVisibleNodes(route, typed, scoped.edges)
     const ids = new Set(nodes.map((node) => node.id))
     return {
       display: {
@@ -419,7 +450,7 @@ export function useFocusedGraph(route: GraphRoute, focus: GraphFocus, enabled = 
   // because the new centre happens to contain that node shows one record under
   // another record's heading; depth changes and refreshes keep the selection
   // because they do not change the centre.
-  const focusedKey = `${centerId}|${route.depth}|${route.budget ?? 'all'}`
+  const focusedKey = `${centerId}|${route.depth}|${route.budget ?? 'all'}|${route.graphObsolete ?? ''}`
   // biome-ignore lint/correctness/useExhaustiveDependencies: refreshToken triggers a reload
   useEffect(() => {
     if (!enabled) return
@@ -436,6 +467,7 @@ export function useFocusedGraph(route: GraphRoute, focus: GraphFocus, enabled = 
         nodeId: centerId,
         depth: route.depth,
         maxNodes: maxNodesForBudget(route.budget, UNLIMITED_MAX_NODES),
+        obsolete: route.graphObsolete,
       },
       controller.signal,
     )
@@ -483,9 +515,10 @@ export function useFocusedGraph(route: GraphRoute, focus: GraphFocus, enabled = 
       : retainedRef.current?.centerId === centerId
         ? retainedRef.current.data
         : null
-  const nodes = (effectiveData?.nodes ?? []).filter(
-    (node) => node.id === centerId || passesGraphObsolete(route, node),
-  )
+  const nodes =
+    effectiveData === null
+      ? []
+      : graphObsoleteVisibleNodes(route, effectiveData.nodes, effectiveData.edges, centerId)
   const refreshGraphData = useCallback(() => {
     clearIdTitleCache()
     focusedCache.clear()
