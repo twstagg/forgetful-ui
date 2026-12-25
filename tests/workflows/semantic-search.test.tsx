@@ -53,6 +53,30 @@ describe('Semantic memory search client', () => {
     expect(body).not.toHaveProperty('query_context')
     expect(Object.keys(body)).toEqual(['query', 'k'])
   })
+
+  it('carries the obsolete mode in the body only when one is chosen', async () => {
+    const fetcher = installFetchStub([
+      {
+        match: '/api/v1/memories/search',
+        handler: () =>
+          jsonResponse({
+            primary_memories: [],
+            linked_memories: [],
+            scores: [],
+            total_count: 0,
+            token_count: 0,
+            truncated: false,
+          }),
+      },
+    ])
+    await searchMemoriesSemantic('synthetic meaning query', undefined, 'only')
+    await searchMemoriesSemantic('synthetic meaning query', undefined, 'all')
+    const bodies = searchRequests(fetcher).map(
+      (request) => JSON.parse(request.body ?? '{}') as Record<string, unknown>,
+    )
+    expect(bodies[0]).toEqual({ query: 'synthetic meaning query', k: 10, obsolete: 'only' })
+    expect(bodies[1]).toEqual({ query: 'synthetic meaning query', k: 10, obsolete: 'all' })
+  })
 })
 
 describe('Semantic memory search screen', () => {
@@ -528,6 +552,34 @@ describe('Semantic memory search screen', () => {
       expect(window.location.hash).not.toContain('mode=semantic')
     })
     expect(screen.getByLabelText('Search mode')).toHaveValue('substring')
+  })
+
+  it('drops flagged obsolete primaries in the default semantic mode', async () => {
+    window.history.replaceState(null, '', '/#/memories?q=meaning&mode=semantic')
+    installFetchStub([
+      ...connectionRoutes,
+      {
+        match: '/api/v1/memories/search',
+        handler: () =>
+          jsonResponse({
+            primary_memories: [
+              memory(201, { title: 'Current semantic memory' }),
+              memory(202, { title: 'Obsolete semantic memory', is_obsolete: true }),
+            ],
+            linked_memories: [],
+            scores: [
+              { memory_id: 201, similarity: 0.9, rerank_score: 0.9 },
+              { memory_id: 202, similarity: 0.8, rerank_score: 0.8 },
+            ],
+            total_count: 2,
+            token_count: 4,
+            truncated: false,
+          }),
+      },
+    ])
+    render(<App />)
+    expect(await screen.findByRole('link', { name: 'Current semantic memory' })).toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: 'Obsolete semantic memory' })).not.toBeInTheDocument()
   })
 
   it('renders no sort buttons in semantic mode', async () => {
