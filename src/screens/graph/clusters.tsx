@@ -21,7 +21,12 @@ import {
   edgeGroupsInUse,
   entityRelationshipSubtypes,
 } from '../../lib/graphEdges'
-import { CORE_GRAPH_NODE_TYPES, GRAPH_NODE_TYPES, nodeFocusLabel, nodeTypeLabel } from '../../lib/graphStyle'
+import {
+  CORE_GRAPH_NODE_TYPES,
+  GRAPH_NODE_TYPES,
+  nodeFocusLabel,
+  nodeTypeLabel,
+} from '../../lib/graphStyle'
 import type { GraphFocus, GraphLoadMode, GraphNodeBudget, GraphRoute } from '../../router'
 import { GRAPH_BUDGET_MAX, GRAPH_BUDGET_MIN, navigate, pushNavigate } from '../../router'
 import type { useFocusedGraph } from './data'
@@ -447,7 +452,10 @@ export function GraphNodeTypeFilter({
       <legend className="text-[10px] font-medium uppercase tracking-[0.12em] text-muted-dark">
         Node types
         {totalNodes !== null && (
-          <span className="normal-case text-muted-dark"> ({formatGraphCount(totalNodes)} nodes)</span>
+          <span className="normal-case text-muted-dark">
+            {' '}
+            ({formatGraphCount(totalNodes)} nodes)
+          </span>
         )}
       </legend>
       {onSetAllTypes && (
@@ -559,6 +567,7 @@ export function BoardTopControls({
   onToggleTheme,
   focusDetailLabel,
   onShowFocusDetail,
+  titleCovered = false,
 }: {
   isFocused: boolean
   focus: GraphFocus | null
@@ -578,6 +587,10 @@ export function BoardTopControls({
   // closed ('Show detail'); null when the detail already shows.
   focusDetailLabel?: string | null
   onShowFocusDetail?: () => void
+  // A sheet-width left surface covers the strip's left edge; the
+  // title would paint over its heading, so it steps aside while
+  // the right-hand controls stay reachable.
+  titleCovered?: boolean
 }) {
   const rootRef = useRef<HTMLDivElement | null>(null)
   const centerRef = useRef<HTMLDivElement | null>(null)
@@ -785,7 +798,7 @@ export function BoardTopControls({
       className="pointer-events-none absolute inset-x-0 top-0 z-20 flex flex-nowrap items-center gap-x-3 px-3 pt-2"
     >
       <div data-topbar-zone="title" className="flex min-w-0 flex-nowrap items-center">
-        {isFocused && focus !== null ? (
+        {titleCovered ? null : isFocused && focus !== null ? (
           <BoardTitle heading text={`Graph around ${nodeFocusLabel(focus.type, focus.id)}`} />
         ) : (
           <BoardTitle text="Graph overview" />
