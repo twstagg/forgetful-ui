@@ -49,6 +49,7 @@ export function GraphCanvasPanel({
   onSkippedEdges,
   theme,
   loading = false,
+  loadMode,
 }: {
   nodes: GraphNodeRecord[]
   edges: SubgraphEdge[]
@@ -58,6 +59,7 @@ export function GraphCanvasPanel({
   onSkippedEdges?: (count: number) => void
   theme?: 'light' | 'dark'
   loading?: boolean
+  loadMode?: GraphLoadMode
 }) {
   return (
     <div className="absolute inset-0" aria-busy={loading || undefined}>
@@ -80,6 +82,7 @@ export function GraphCanvasPanel({
           onSkippedEdges={onSkippedEdges}
           theme={theme}
           loading={loading}
+          loadMode={loadMode}
         />
       </Suspense>
       {loading && (
@@ -839,6 +842,7 @@ export function GraphBoardSection({
               onSkippedEdges={onSkippedEdges}
               theme={theme}
               loading={graphLoading}
+              loadMode={route.loadMode}
             />
           </div>
         ) : boardPlanId === null || boardPlanId === undefined ? (
