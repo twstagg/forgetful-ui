@@ -17,7 +17,7 @@ import {
   GRAPH_NODE_TYPES,
   normalizeHiddenGraphNodeTypes,
 } from '../../lib/graphStyle'
-import type { GraphNodeBudget, GraphRoute, MemoryQuery } from '../../router'
+import type { GraphNodeBudget, MemoryQuery } from '../../router'
 import { GRAPH_BUDGET_MAX } from '../../router'
 
 export function memoryQueryContext(route: MemoryQuery): MemoryQuery {
@@ -421,6 +421,7 @@ export function graphLayoutDefaults(): GraphLayoutState {
     rightWidth: width,
     streamOpen: false,
     boardSplitPct: 50,
+    streamPct: 50,
     // On phones the board is primary: the status region starts
     // closed so its toggle stays reachable on the canvas.
     inViewOpen: !isMobile,
@@ -436,6 +437,8 @@ export interface GraphLayoutState {
   leftWidth: number
   rightWidth: number
   streamOpen: boolean
+  /** Activity share of the right column when both panels are open (percent). */
+  streamPct: number
   inViewOpen: boolean
   /** Stacked task-board share of the canvas column height, percent. */
   boardSplitPct?: number
@@ -444,6 +447,13 @@ export interface GraphLayoutState {
 /** Clamp for the stacked board split percent (its slider/handle range). */
 export function clampBoardSplitPct(value: number): number {
   return Math.min(85, Math.max(20, value))
+}
+
+export const STREAM_PCT_MIN = 15
+export const STREAM_PCT_MAX = 85
+
+export function clampStreamPct(value: number): number {
+  return Math.min(STREAM_PCT_MAX, Math.max(STREAM_PCT_MIN, value))
 }
 
 export function readGraphLayout(): GraphLayoutState {
@@ -485,6 +495,10 @@ export function readGraphLayout(): GraphLayoutState {
           ? Math.min(Math.max(parsed.rightWidth, columnWidthFloor()), maxColumnWidth())
           : fallback.rightWidth,
       streamOpen: parsed.streamOpen === true,
+      streamPct:
+        typeof parsed.streamPct === 'number' && Number.isFinite(parsed.streamPct)
+          ? clampStreamPct(parsed.streamPct)
+          : fallback.streamPct,
       inViewOpen: parsed.inViewOpen !== false,
       boardSplitPct:
         typeof parsed.boardSplitPct === 'number' && Number.isFinite(parsed.boardSplitPct)
