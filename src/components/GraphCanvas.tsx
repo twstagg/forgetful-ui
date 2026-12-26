@@ -5,7 +5,6 @@ import ForceGraph2D from 'react-force-graph-2d'
 import type { GraphNodeRecord, SubgraphEdge } from '../api/types'
 import { edgeGroupStyleFor, edgeRelationshipSubtype, scaledDash } from '../lib/graphEdges'
 import { nodeColorFor } from '../lib/graphStyle'
-import type { GraphLoadMode } from '../router'
 import {
   boundsExceedView,
   computeLayoutPositions,
@@ -35,15 +34,14 @@ interface GraphCanvasProps {
   /** Edges skipped because an endpoint is outside the current node set. */
   onSkippedEdges?: (count: number) => void
   /**
-   * Initial load in progress: interactions lock, arrivals are
-   * worker-refined and gently settled per batch, and the camera
-   * widens incrementally (never zooming back in) as bounds grow.
-   * Snapshot-restore resumes after the load lands.
+   * Initial load in progress: camera input is locked until the load
+   * completes, arrivals are worker-refined and gently settled per
+   * batch, and the camera widens only when placed bounds spill past
+   * the current view. One settled fit at load completion frames the
+   * whole corpus the same way in every load mode.
    */
   loading?: boolean
-  loadMode?: GraphLoadMode
   depth?: number
-  onUserInteracted?: () => void
   /**
    * Node id briefly highlighted because the activity stream reported
    * it accessed, or null. Purely visual: it never moves the camera,
@@ -138,7 +136,6 @@ export default function GraphCanvas({
   theme = 'dark',
   loading = false,
   depth,
-  onUserInteracted,
   accessHighlightId = null,
 }: GraphCanvasProps) {
   const dark = theme !== 'light'
@@ -180,6 +177,17 @@ export default function GraphCanvas({
   // handler consumes it once the settled bounds exist. A manual
   // pan/zoom after arming cancels it (the user's camera wins).
   const depthRefitPendingRef = useRef(false)
+  // Armed by the first batch of an overview load and consumed once
+  // at engine stop after loading completes: one settled fit frames
+  // the finished corpus identically whether pages arrived one at a
+  // time (sequential), in bursts (parallel) or in a single compact
+  // response. A manual pan/zoom after the load cancels it.
+  const loadSettleFitPendingRef = useRef(false)
+  // The camera target of the last during-load widen. Batches whose
+  // widen would land (nearly) there do not restart a camera glide:
+  // repeated 600ms tweens retriggered per batch are what read as
+  // jiggle while nodes attach.
+  const lastWidenTargetRef = useRef<{ k: number; cx: number; cy: number } | null>(null)
   const loadingRef = useRef(loading)
   loadingRef.current = loading
   const loadingFitDoneRef = useRef(false)
@@ -195,6 +203,15 @@ export default function GraphCanvas({
     }
   }, [])
   const [hoveredId, setHoveredId] = useState<string | null>(null)
+
+  // A load owns the camera: input is locked for its duration (the
+  // handlers and the library flags below both ignore it), so widen
+  // decisions during the load never consult a stale interaction.
+  useEffect(() => {
+    if (!loading) return
+    userInteractedRef.current = false
+    lastWidenTargetRef.current = null
+  }, [loading])
 
   useEffect(() => {
     const element = containerRef.current
@@ -382,8 +399,24 @@ export default function GraphCanvas({
         )
       ) {
         const fitK = fitZoomForBounds(bounds, size.width, size.height, 72)
+        const cx = (bounds.minX + bounds.maxX) / 2
+        const cy = (bounds.minY + bounds.maxY) / 2
+        // Only when nodes sit outside the current camera, and only
+        // once per material change: a batch whose widen lands where
+        // the last one already aimed must not restart the glide
+        // (that restart-every-batch motion is the loading jiggle).
+        const last = lastWidenTargetRef.current
+        const centreTolerance = Math.max(4, (size.width / Math.max(k, 0.001)) * 0.02)
+        if (
+          last !== null &&
+          Math.abs(fitK - last.k) <= last.k * 0.02 &&
+          Math.hypot(cx - last.cx, cy - last.cy) <= centreTolerance
+        ) {
+          return
+        }
+        lastWidenTargetRef.current = { k: fitK, cx, cy }
         if (fitK < k * 0.98) graph.zoom(fitK, 600)
-        graph.centerAt((bounds.minX + bounds.maxX) / 2, (bounds.minY + bounds.maxY) / 2, 600)
+        graph.centerAt(cx, cy, 600)
       }
     } catch {
       // Camera not ready (canvas unsized): the next batch retries.
@@ -476,14 +509,13 @@ export default function GraphCanvas({
       return
     }
     if (loading) {
-      // Incremental growth: frame on the first batch, then widen
-      // only (zoom monotonic out) when placed bounds spill past
-      // the view, in every load mode. Batches whose nodes already
-      // fit leave the camera untouched, so stitching and growth
-      // never shake the view; a manual pan/zoom also leaves it
-      // alone (`userInteractedRef`). Worker refinement (sync
-      // effect) spreads each batch among the placed nodes
-      // meanwhile; there is no end-of-load snap.
+      // Incremental growth with the camera locked: frame on the
+      // first batch, then widen only when placed bounds spill past
+      // the current view, in every load mode. Batches whose nodes
+      // already fit (or whose widen target barely moved) leave the
+      // camera untouched, so stitching and growth never shake the
+      // view. Worker refinement (sync effect) spreads each batch
+      // among the placed nodes meanwhile.
       if (storeRef.current.nodes.length > 0) {
         if (!loadingFitDoneRef.current) {
           // A first batch whose nodes all sit on one seeded point has
@@ -496,12 +528,18 @@ export default function GraphCanvas({
             (firstBounds.maxX - firstBounds.minX > 0 || firstBounds.maxY - firstBounds.minY > 0)
           if (hasSpread) {
             loadingFitDoneRef.current = true
-            // Overview framing consumes the one-time fit; a focused view
-            // keeps it pending so the settled neighbourhood gets its fit.
-            if (!centerId) autoFitPending.current = false
+            if (!centerId) {
+              // Overview: keep the settled fit armed (consumed at
+              // engine stop after the load completes) so the final
+              // framing is the same one glide in sequential,
+              // parallel and compact loads alike, instead of
+              // wherever the last per-batch widen happened to stop.
+              autoFitImmediate.current = false
+              loadSettleFitPendingRef.current = true
+            }
             graph.zoomToFit(250, 72)
           }
-        } else if (!userInteractedRef.current) {
+        } else {
           widenIfBoundsExceedView(graph)
         }
       }
@@ -625,6 +663,8 @@ export default function GraphCanvas({
     prevCenterIdRef.current = centerId
     cameraSnapshot.current = null
     loadingFitDoneRef.current = false
+    loadSettleFitPendingRef.current = false
+    lastWidenTargetRef.current = null
     // Arm the one-time settled fit for the new view (overview return
     // included): onEngineStop fits once the new view's layout has
     // settled, instead of fitting the bounds the previous view left
@@ -854,14 +894,19 @@ export default function GraphCanvas({
       }
       onPointerLeave={() => setHoveredId(null)}
       onPointerDown={() => {
+        // Locked while loading: the attempt changes nothing (no
+        // pause state, no cancelled reframing) and the load keeps
+        // owning the camera until it completes.
+        if (loading) return
         userInteractedRef.current = true
         depthRefitPendingRef.current = false
-        onUserInteracted?.()
+        loadSettleFitPendingRef.current = false
       }}
       onWheel={() => {
+        if (loading) return
         userInteractedRef.current = true
         depthRefitPendingRef.current = false
-        onUserInteracted?.()
+        loadSettleFitPendingRef.current = false
       }}
     >
       {size.width > 0 && size.height > 0 && canvasSupported && (
@@ -951,10 +996,16 @@ export default function GraphCanvas({
             // at the moment the depth changed, when only the old
             // layout existed to frame.
             const depthFit = depthRefitPendingRef.current
-            if ((needsFit || depthFit) && storeRef.current.nodes.length > 0) {
+            // The load-completion fit lands here too: the handler
+            // returns early while loading, so the first engine stop
+            // after the load is the settled state every load mode
+            // shares.
+            const settleFit = loadSettleFitPendingRef.current
+            if ((needsFit || depthFit || settleFit) && storeRef.current.nodes.length > 0) {
               autoFitPending.current = false
               earlyRefitPending.current = false
               depthRefitPendingRef.current = false
+              loadSettleFitPendingRef.current = false
               // Glide to the settled fit unless it would clamp past
               // 1.5, which stays instant (the clamp reads zoom()).
               const bounds = graphBounds(storeRef.current.nodes)

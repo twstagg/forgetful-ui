@@ -281,7 +281,17 @@ async function fetchCompactOverview(
   signal: AbortSignal,
   obsolete: GraphObsoleteFilter | null = null,
 ): Promise<OverviewData | null> {
-  if (compactUnsupported) return null
+  if (compactUnsupported) {
+    // With obsolete filtering active the selected compact mode is
+    // never traded for the paginated walk: surface the failure
+    // instead of silently loading a different mode than chosen.
+    if (obsolete !== null) {
+      throw new Error(
+        'The compact projection is unavailable on this server, so this load cannot run in compact mode with obsolete filtering. Turn obsolete filtering off or choose Sequential or Parallel pages.',
+      )
+    }
+    return null
+  }
   let response: Awaited<ReturnType<typeof getGraphOverview>>
   try {
     response = await getGraphOverview(
@@ -302,6 +312,10 @@ async function fetchCompactOverview(
   } catch (error) {
     if (isAbortError(error) || signal.aborted) throw error
     if (error instanceof ApiError && error.status === 400) compactUnsupported = true
+    // Obsolete filtering preserves the chosen load mode (see the
+    // latch above): a refused compact request is an error to show,
+    // not a cue to walk the paginated API instead.
+    if (obsolete !== null) throw error
     return null
   }
   const meta = response.meta as GraphOverviewMeta & Record<string, unknown>
@@ -311,6 +325,11 @@ async function fetchCompactOverview(
     !Array.isArray(response.edges)
   ) {
     compactUnsupported = true
+    if (obsolete !== null) {
+      throw new Error(
+        'This server answered the compact projection request with a paginated response, so this load cannot run in compact mode with obsolete filtering. Turn obsolete filtering off or choose Sequential or Parallel pages.',
+      )
+    }
     return null
   }
   const nodes: GraphNodeRecord[] = []

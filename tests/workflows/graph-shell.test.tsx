@@ -1,4 +1,4 @@
-import { act, render, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import App from '../../src/App'
@@ -32,7 +32,13 @@ beforeEach(() => {
 })
 
 vi.mock('../../src/components/GraphCanvas', () => ({
-  default: () => <div data-testid="graph-canvas" />,
+  default: (props: { onUserInteracted?: () => void }) => (
+    <div
+      data-testid="graph-canvas"
+      onPointerDown={() => props.onUserInteracted?.()}
+      onWheel={() => props.onUserInteracted?.()}
+    />
+  ),
 }))
 
 function commonRoutes(writes = false, sessions = false, activity = false): RouteStub[] {
@@ -1668,6 +1674,30 @@ describe('capability status in the rail', () => {
     ).not.toBeInTheDocument()
   })
 
+  it('does not present Live updates as a server capability', async () => {
+    window.history.replaceState(null, '', '/#/graph')
+    installFetchStub(shellRoutes(false, false, true))
+    render(<App />)
+    await screen.findByRole('region', { name: 'In this view' })
+    const user = userEvent.setup()
+    await within(rail()).findByText('Capabilities')
+    // The server-capability list carries only what discovery
+    // reported; the live-updates switch is this browser's client
+    // connection state and lives outside that list.
+    const serverCapabilities = within(rail()).getByRole('list', { name: 'Server capabilities' })
+    expect(within(serverCapabilities).queryByText('Live updates')).toBeNull()
+    expect(within(serverCapabilities).getByText('Activity stream')).toBeInTheDocument()
+    const toggle = within(rail()).getByRole('button', { name: 'Turn off live updates' })
+    expect(toggle).toBeInTheDocument()
+    await user.click(toggle)
+    expect(window.location.hash).toContain('live=0')
+    // The graph Connected button mirrors the same client state: a
+    // paused stream reads Paused even though the server capability
+    // stays on.
+    expect(await screen.findByRole('button', { name: /Stream state: Paused/ })).toBeInTheDocument()
+    expect(within(serverCapabilities).getByText('Activity stream')).toBeInTheDocument()
+  })
+
   it('lists every gated feature on a healthy instance in the rail', async () => {
     window.history.replaceState(null, '', '/#/graph')
     installFetchStub(shellRoutes(false, false, true))
@@ -1742,6 +1772,58 @@ describe('live updates switch, focus detail affordance and panel chrome', () => 
     await user.click(screen.getByRole('button', { name: 'Turn on live updates' }))
     // On is the default: the parameter leaves the address.
     expect(window.location.hash).not.toContain('live=')
+  })
+
+  it('never shows a reframing-paused notice for camera input during loading', async () => {
+    window.history.replaceState(null, '', '/#/graph?load=sequential')
+    installFetchStub([
+      {
+        match: '/api/v1/graph',
+        handler: async (request: StubRequest) => {
+          await new Promise((resolve) => setTimeout(resolve, 250))
+          const offset = Number(request.url.searchParams.get('offset') ?? 0)
+          return jsonResponse({
+            nodes: [
+              {
+                id: 'memory_101',
+                type: 'memory',
+                label: 'Loading camera memory',
+                data: { id: 101, importance: 5 },
+              },
+            ],
+            edges: [],
+            meta: {
+              memory_count: 1,
+              total_memory_count: 1,
+              offset,
+              limit: 100,
+              has_more: false,
+              entity_count: 0,
+              project_count: 0,
+              document_count: 0,
+              code_artifact_count: 0,
+              file_count: 0,
+              skill_count: 0,
+              plan_count: 0,
+              task_count: 0,
+              edge_count: 0,
+            },
+          })
+        },
+      },
+      ...shellRoutes(false, false, true),
+    ])
+    render(<App />)
+    const canvas = await screen.findByTestId('graph-canvas')
+    // Camera input is locked while the sequential load runs: an
+    // attempted pan/zoom neither pauses automatic reframing (there
+    // is no such state or notice) nor leaves a message behind once
+    // the load lands.
+    fireEvent.pointerDown(canvas)
+    fireEvent.wheel(canvas)
+    expect(await screen.findByRole('button', { name: /Loading camera memory/ })).toBeInTheDocument()
+    expect(screen.queryByText(/Automatic reframing paused/)).toBeNull()
+    expect(screen.queryByText(/you took the camera/)).toBeNull()
   })
 
   it('shows the stream as paused while live updates are off', async () => {
@@ -1862,6 +1944,10 @@ describe('slash search and bulk type toggles', () => {
     const user = userEvent.setup()
     expect(await screen.findByRole('button', { name: /Memory 1/ })).toBeInTheDocument()
     expect(screen.getByText(/2 nodes/)).toBeInTheDocument()
+    // Bulk clearing is the labelled Disable all button; there is no
+    // separate None checkbox in either filter group.
+    expect(screen.queryByRole('checkbox', { name: /^none$/i })).toBeNull()
+    expect(screen.queryByRole('checkbox', { name: /none/i })).toBeNull()
     await user.click(screen.getByRole('button', { name: 'Disable all node types' }))
     await waitFor(() =>
       expect(screen.queryByRole('button', { name: /Memory 1/ })).not.toBeInTheDocument(),
@@ -1876,6 +1962,7 @@ describe('slash search and bulk type toggles', () => {
     render(<App />)
     const user = userEvent.setup()
     expect(await screen.findByRole('button', { name: /Memory 1/ })).toBeInTheDocument()
+    expect(screen.queryByRole('checkbox', { name: /none/i })).toBeNull()
     await user.click(screen.getByRole('button', { name: 'Disable all connection groups' }))
     await waitFor(() => expect(window.location.hash).toContain('hideEdges='))
     const params = new URLSearchParams(window.location.hash.split('?')[1] ?? '')
@@ -1886,10 +1973,14 @@ describe('slash search and bulk type toggles', () => {
 })
 
 describe('graph obsolete filter', () => {
+  // Answers compact probes with a compact meta (the default load
+  // mode): with obsolete filtering active there is no fallback to
+  // the paginated walk, so these routes must serve the mode the
+  // request actually asked for.
   const obsoleteOverviewRoutes = () => [
     {
       match: '/api/v1/graph',
-      handler: () =>
+      handler: (request: StubRequest) =>
         jsonResponse({
           nodes: [
             {
@@ -1941,6 +2032,16 @@ describe('graph obsolete filter', () => {
             plan_count: 0,
             task_count: 0,
             edge_count: 1,
+            ...(request.url.searchParams.get('projection') === 'compact'
+              ? {
+                  projection: 'compact',
+                  sampled: false,
+                  truncated: false,
+                  max_nodes: 100,
+                  nodes_total: 4,
+                  edges_total: 1,
+                }
+              : {}),
           },
         }),
     },
@@ -1984,8 +2085,154 @@ describe('graph obsolete filter', () => {
     expect(screen.queryByRole('button', { name: /Current graph memory/ })).not.toBeInTheDocument()
     await waitFor(() => expect(graphRequests(fetcher).length).toBeGreaterThan(0))
     for (const request of graphRequests(fetcher)) {
-      expect(request.url.searchParams.get('obsolete')).toBe('only')
+      // UI mode `only` travels as the server-supported wire value
+      // `obsolete`; the address keeps the user's `only` mode.
+      expect(request.url.searchParams.get('obsolete')).toBe('obsolete')
     }
+    expect(screen.getByLabelText('Graph obsolete filter')).toHaveValue('only')
+  })
+
+  it('compact load with obsolete-only sends obsolete=obsolete and stays compact', async () => {
+    window.history.replaceState(null, '', '/#/graph?graphObsolete=only')
+    // A server that validates the obsolete enum: the wire value
+    // `only` is refused on every graph request, compact or paged.
+    const fetcher = installFetchStub([
+      {
+        match: '/api/v1/graph',
+        handler: (request: StubRequest) => {
+          if (request.url.searchParams.get('obsolete') === 'only') {
+            return jsonResponse({ error: 'obsolete must be one of active, all, obsolete' }, 422)
+          }
+          return jsonResponse({
+            nodes: [
+              {
+                id: 'memory_102',
+                type: 'memory',
+                label: 'Compact obsolete memory',
+                data: { id: 102, importance: 5, is_obsolete: true },
+              },
+              { id: 'project_7', type: 'project', label: 'Synthetic project', data: { id: 7 } },
+            ],
+            edges: [
+              {
+                id: 'memory_102_project_7',
+                source: 'memory_102',
+                target: 'project_7',
+                type: 'memory_project',
+                data: null,
+              },
+            ],
+            meta: {
+              memory_count: 1,
+              total_memory_count: 1,
+              offset: 0,
+              limit: 1,
+              has_more: false,
+              entity_count: 0,
+              project_count: 1,
+              document_count: 0,
+              code_artifact_count: 0,
+              file_count: 0,
+              skill_count: 0,
+              plan_count: 0,
+              task_count: 0,
+              edge_count: 1,
+              projection: 'compact',
+              sampled: false,
+              truncated: false,
+              max_nodes: 100,
+              nodes_total: 2,
+              edges_total: 1,
+              totals: { memory: 1, project: 1 },
+            },
+          })
+        },
+      },
+      ...shellRoutes(false, false, true),
+    ])
+    render(<App />)
+    expect(
+      await screen.findByRole('button', { name: /Compact obsolete memory/ }),
+    ).toBeInTheDocument()
+    const requests = graphRequests(fetcher)
+    expect(requests.length).toBeGreaterThan(0)
+    for (const request of requests) {
+      expect(request.url.searchParams.get('obsolete')).toBe('obsolete')
+      expect(request.url.searchParams.get('projection')).toBe('compact')
+    }
+    expect(window.location.hash).toContain('graphObsolete=only')
+    expect(screen.getByLabelText('Load mode')).toHaveValue('compact')
+  })
+
+  it('sequential load with obsolete-only sends obsolete=obsolete and stays paginated', async () => {
+    window.history.replaceState(null, '', '/#/graph?load=sequential&graphObsolete=only')
+    const fetcher = installFetchStub(obsoleteOverviewRoutes())
+    render(<App />)
+    expect(await screen.findByRole('button', { name: /Obsolete graph memory/ })).toBeInTheDocument()
+    const requests = graphRequests(fetcher)
+    expect(requests.length).toBeGreaterThan(0)
+    for (const request of requests) {
+      expect(request.url.searchParams.get('obsolete')).toBe('obsolete')
+      expect(request.url.searchParams.get('projection')).toBeNull()
+    }
+    expect(window.location.hash).toContain('graphObsolete=only')
+    expect(window.location.hash).toContain('load=sequential')
+    expect(screen.getByLabelText('Load mode')).toHaveValue('sequential')
+  })
+
+  it('compact load with obsolete filtering active never falls back to the paginated walk', async () => {
+    window.history.replaceState(null, '', '/#/graph?graphObsolete=only')
+    const fetcher = installFetchStub([
+      {
+        match: '/api/v1/graph',
+        handler: (request: StubRequest) => {
+          if (request.url.searchParams.get('projection') === 'compact') {
+            return jsonResponse({ error: 'compact projection unavailable' }, 400)
+          }
+          const offset = Number(request.url.searchParams.get('offset') ?? 0)
+          return jsonResponse({
+            nodes: [
+              {
+                id: 'memory_101',
+                type: 'memory',
+                label: 'Walk fallback memory',
+                data: { id: 101, importance: 5 },
+              },
+            ],
+            edges: [],
+            meta: {
+              memory_count: 1,
+              total_memory_count: 1,
+              offset,
+              limit: 100,
+              has_more: false,
+              entity_count: 0,
+              project_count: 0,
+              document_count: 0,
+              code_artifact_count: 0,
+              file_count: 0,
+              skill_count: 0,
+              plan_count: 0,
+              task_count: 0,
+              edge_count: 0,
+            },
+          })
+        },
+      },
+      ...shellRoutes(false, false, true),
+    ])
+    render(<App />)
+    // The selected compact mode is preserved: the failure surfaces
+    // instead of silently loading with the paginated walk.
+    expect(await screen.findByText(/Could not finish loading overview/)).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /Walk fallback memory/ })).not.toBeInTheDocument()
+    const requests = graphRequests(fetcher)
+    expect(requests.length).toBeGreaterThan(0)
+    for (const request of requests) {
+      expect(request.url.searchParams.get('projection')).toBe('compact')
+      expect(request.url.searchParams.get('obsolete')).toBe('obsolete')
+    }
+    expect(window.location.hash).toContain('graphObsolete=only')
   })
 
   it('graphObsolete=only keeps neighbours of obsolete memories, not isolated projects', async () => {
@@ -2106,7 +2353,7 @@ describe('graph obsolete filter', () => {
     ...shellRoutes(false, false, true),
   ]
 
-  it('focused subgraph sends obsolete=only, keeps the centre and kept neighbours', async () => {
+  it('focused subgraph sends obsolete=obsolete, keeps the centre and kept neighbours', async () => {
     window.history.replaceState(null, '', '/#/graph?node=memory_101&graphObsolete=only')
     const fetcher = installFetchStub(focusedObsoleteRoutes())
     render(<App />)
@@ -2125,7 +2372,7 @@ describe('graph obsolete filter', () => {
     )
     expect(subgraphRequests.length).toBeGreaterThan(0)
     for (const request of subgraphRequests) {
-      expect(request.url.searchParams.get('obsolete')).toBe('only')
+      expect(request.url.searchParams.get('obsolete')).toBe('obsolete')
     }
   })
 

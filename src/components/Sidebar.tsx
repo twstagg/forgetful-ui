@@ -310,6 +310,7 @@ export function Sidebar({
             ) : (
               <span className="h-2 w-2 rounded-full bg-slate-600" title="Write mode unavailable" />
             )}
+            <span className="my-1 h-px w-6 bg-sidebar-line" aria-hidden="true" />
             <button
               type="button"
               className={`h-2.5 w-2.5 rounded-full ${liveUpdates ? 'bg-teal-300' : 'bg-slate-500'}`}
@@ -317,7 +318,9 @@ export function Sidebar({
               aria-label={liveUpdates ? 'Turn off live updates' : 'Turn on live updates'}
               aria-pressed={liveUpdates}
               title={
-                liveUpdates ? 'Live updates are on — turn off' : 'Live updates are off — turn on'
+                liveUpdates
+                  ? 'Live updates (this browser) are on — turn off'
+                  : 'Live updates (this browser) are off — turn on'
               }
             />
           </div>
@@ -331,7 +334,7 @@ export function Sidebar({
                 Discovery status unknown.
               </p>
             )}
-            <ul className="mt-2 space-y-1.5">
+            <ul aria-label="Server capabilities" className="mt-2 space-y-1.5">
               {capabilityRows.map((row) => (
                 <li key={row.label} className="flex items-center gap-2 text-[11px]">
                   <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${row.tone}`} />
@@ -364,6 +367,15 @@ export function Sidebar({
                   <span className="text-sidebar-muted">Unavailable</span>
                 )}
               </li>
+            </ul>
+            {/* Live updates are this browser's client connection
+                state, not something the server offers: the row sits
+                outside Server capabilities, and the graph's Connected
+                button shows (and toggles) the same client state. */}
+            <p className="mt-4 text-[10px] font-semibold uppercase tracking-[0.12em] text-sidebar-muted">
+              Connection
+            </p>
+            <ul aria-label="This browser connection" className="mt-2 space-y-1.5">
               <li className="flex items-center gap-2 text-[11px]">
                 <span
                   className={`h-1.5 w-1.5 shrink-0 rounded-full ${liveUpdates ? 'bg-teal-300' : 'bg-slate-500'}`}
@@ -380,6 +392,9 @@ export function Sidebar({
                 </button>
               </li>
             </ul>
+            <p className="mt-1.5 text-[10px] leading-relaxed text-sidebar-muted">
+              This browser only. The graph Connected button shows the same state.
+            </p>
             {gate.allowed && (
               <p className="sr-only">
                 Write mode is on. Saving changes alters the connected knowledge base. Edits,

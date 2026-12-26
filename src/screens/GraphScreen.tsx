@@ -782,32 +782,27 @@ function GraphShellOverview({
   const graphLoading = isFocused
     ? gate === 'open' && fg.graphState.status === 'loading'
     : ov.overviewState.status === 'loading'
-  // Manual pan/zoom during a paged load stops automatic reframing;
-  // say so while it lasts instead of letting the camera freeze
-  // unexplained.
-  const [reframePaused, setReframePaused] = useState(false)
-  const handleCanvasUserInteracted = useCallback(() => setReframePaused(true), [])
-  // Activity-access highlight: a read/query frame briefly rings the
-  // accessed node (and warms its edges) on the canvas. Purely
-  // visual — no camera move, no selection, no reload — so it works
-  // in every load mode while the graph stitches, pans or zooms,
-  // and expires on a short timer. Toggling it off clears any live
-  // highlight at once. Hover/selection highlights still win in the
-  // canvas drawing where they overlap.
-  const [accessHighlightEnabled, setAccessHighlightEnabled] = useState(true)
+  // Activity-access highlight: automatic while the live stream is
+  // connected. A read/query/access frame briefly rings the accessed
+  // node (and warms its edges) on the canvas — purely visual, no
+  // camera move, no selection, no reload — in every load mode, and
+  // it expires on a short timer. Frames only arrive while the
+  // stream is connected and not paused, so delivery is the gate;
+  // pausing (the Connected button or the rail switch, which also
+  // arrives here as paused) or disabling the stream clears any live
+  // highlight, while a transient reconnect keeps the short-lived
+  // ring until it expires. There is no separate toggle. Hover and
+  // selection highlights still win in the canvas drawing where
+  // they overlap.
   const [accessHighlightId, setAccessHighlightId] = useState<string | null>(null)
   const accessHighlightTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const accessHighlightSeqRef = useRef<number | null>(null)
   useEffect(() => {
-    const frame = stream.lastEvent
-    if (!accessHighlightEnabled) {
+    if (stream.status === 'paused' || stream.status === 'disabled') {
       setAccessHighlightId(null)
-      // Accesses that arrive while the highlight is off are consumed,
-      // not replayed when it is switched back on.
-      if (frame !== null) accessHighlightSeqRef.current = frame.seq
       return
     }
-    if (!liveUpdates) return
+    const frame = stream.lastEvent
     if (frame === null || frame.seq === accessHighlightSeqRef.current) return
     const nodeId = accessHighlightNodeId(frame)
     if (nodeId === null) return
@@ -817,7 +812,7 @@ function GraphShellOverview({
       clearTimeout(accessHighlightTimerRef.current)
     }
     accessHighlightTimerRef.current = setTimeout(() => setAccessHighlightId(null), 3000)
-  }, [stream.lastEvent, accessHighlightEnabled, liveUpdates])
+  }, [stream.lastEvent, stream.status])
   useEffect(
     () => () => {
       if (accessHighlightTimerRef.current !== null) {
@@ -826,15 +821,6 @@ function GraphShellOverview({
     },
     [],
   )
-  const toggleAccessHighlight = useCallback(() => {
-    setAccessHighlightEnabled((value) => !value)
-  }, [])
-  const wasGraphLoadingRef = useRef(false)
-  useEffect(() => {
-    // A new load re-arms automatic reframing (and clears the notice).
-    if (graphLoading && !wasGraphLoadingRef.current) setReframePaused(false)
-    wasGraphLoadingRef.current = graphLoading
-  }, [graphLoading])
 
   const onBudgetChange = isFocused
     ? (next: GraphNodeBudget | string | null) => navigate(graphRouteHref(route, { budget: next }))
@@ -958,11 +944,7 @@ function GraphShellOverview({
             onToggleInView={toggleInViewPanel}
             boardPlanId={boardPlanId}
             boardLiveSeq={boardLiveSeq}
-            onCanvasUserInteracted={handleCanvasUserInteracted}
-            reframePaused={reframePaused && route.loadMode !== 'compact'}
             accessHighlightId={accessHighlightId}
-            accessHighlightEnabled={accessHighlightEnabled}
-            onToggleAccessHighlight={toggleAccessHighlight}
             onLoadModeChange={onLoadModeChange}
             onBatchSizeChange={onBatchSizeChange}
             focusDetailLabel={focusDetailLabel}
