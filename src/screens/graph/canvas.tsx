@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useRef } from 'react'
+import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import type { GraphNodeRecord, GraphNodeType, SubgraphEdge } from '../../api/types'
 import { EmptyPanel, ErrorPanel } from '../../components/Feedback'
 import { CompressIcon, XIcon } from '../../components/Icons'
@@ -46,6 +46,8 @@ export function GraphCanvasPanel({
   depth,
   accessHighlightId = null,
   onNodeDoubleClick,
+  layoutFrozen = false,
+  spreadActive = false,
 }: {
   nodes: GraphNodeRecord[]
   edges: SubgraphEdge[]
@@ -58,6 +60,8 @@ export function GraphCanvasPanel({
   depth?: number
   accessHighlightId?: string | null
   onNodeDoubleClick?: (id: string, shiftKey: boolean) => void
+  layoutFrozen?: boolean
+  spreadActive?: boolean
 }) {
   return (
     <div className="absolute inset-0" aria-busy={loading || undefined}>
@@ -83,6 +87,8 @@ export function GraphCanvasPanel({
           depth={depth}
           accessHighlightId={accessHighlightId}
           onNodeDoubleClick={onNodeDoubleClick}
+          layoutFrozen={layoutFrozen}
+          spreadActive={spreadActive}
         />
       </Suspense>
       {loading && (
@@ -689,6 +695,11 @@ export function GraphBoardSection({
   onClearProjectFilter: () => void
 }) {
   const primary = primaryFocus(route)
+  // Canvas layout modes: freeze pins every node where it is;
+  // spread pulls projects into lobes. Both live here so the
+  // top-bar buttons and the canvas share one state.
+  const [layoutFrozen, setLayoutFrozen] = useState(false)
+  const [layoutSpread, setLayoutSpread] = useState(false)
   return (
     <section aria-label="Graph canvas" className="relative min-h-0 flex-1">
       {!sheetCovering && (
@@ -712,6 +723,10 @@ export function GraphBoardSection({
           theme={theme}
           onToggleTheme={onToggleTheme}
           loadLocked={graphLoading}
+          layoutFrozen={layoutFrozen}
+          layoutSpread={layoutSpread}
+          onToggleLayoutFreeze={() => setLayoutFrozen((value) => !value)}
+          onToggleLayoutSpread={() => setLayoutSpread((value) => !value)}
           streamOpen={effectiveStreamOpen ?? layout.streamOpen}
           inViewOpen={effectiveInViewOpen}
           onToggleStreamPanel={onToggleStreamPanel}
@@ -738,6 +753,8 @@ export function GraphBoardSection({
             depth={route.depth}
             accessHighlightId={accessHighlightId}
             onNodeDoubleClick={onNodeDoubleClick}
+            layoutFrozen={layoutFrozen}
+            spreadActive={layoutSpread}
           />
         </div>
       ) : boardPlanId === null || boardPlanId === undefined ? (

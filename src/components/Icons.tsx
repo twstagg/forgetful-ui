@@ -480,3 +480,38 @@ export function MoonIcon({ className = 'h-4 w-4' }: IconProps) {
     </svg>
   )
 }
+
+export function SnowflakeIcon({ className = 'h-4 w-4' }: IconProps) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.8"
+      strokeLinecap="round"
+      className={className}
+      aria-hidden="true"
+    >
+      <path d="M12 2v20M3.4 7l17.2 10M20.6 7L3.4 17" />
+      <circle cx="12" cy="12" r="1.4" />
+    </svg>
+  )
+}
+
+export function SpreadIcon({ className = 'h-4 w-4' }: IconProps) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.8"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className={className}
+      aria-hidden="true"
+    >
+      <path d="M12 12L5 5M12 12l7-7M12 12l-7 7M12 12l7 7" />
+      <circle cx="12" cy="12" r="1.4" fill="currentColor" stroke="none" />
+    </svg>
+  )
+}
