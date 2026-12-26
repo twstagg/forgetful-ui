@@ -654,8 +654,6 @@ export function GraphBoardSection({
   selectNode,
   onSkippedEdges,
   layout,
-  setLayout,
-  sheetLayout,
   connection,
   onToggleStream,
   onToggleStreamPanel,
@@ -710,8 +708,6 @@ export function GraphBoardSection({
   selectNode: (id: string) => void
   onSkippedEdges: (count: number) => void
   layout: GraphLayoutState
-  setLayout: React.Dispatch<React.SetStateAction<GraphLayoutState>>
-  sheetLayout: boolean
   connection: ConnectionState
   onToggleStream: () => void
   onToggleStreamPanel: () => void
@@ -780,6 +776,7 @@ export function GraphBoardSection({
               refreshGraphData={refreshGraphData}
               theme={theme}
               onToggleTheme={onToggleTheme}
+              loadModeDisabled={graphLoading}
               nodeTotal={
                 isFocused
                   ? fg.graphState.status === 'ready'
@@ -843,17 +840,9 @@ export function GraphBoardSection({
           />
         ) : null}
         <BoardBottomControls
-          eclipsed={boardEclipsed}
-          layout={layout}
-          setLayout={setLayout}
-          sheetLayout={sheetLayout}
           mirrored={mirrored}
           connection={connection}
-          streamOpen={effectiveStreamOpen ?? layout.streamOpen}
-          inViewOpen={effectiveInViewOpen}
-          onToggleInView={onToggleInView}
           onToggleStream={onToggleStream}
-          onToggleStreamPanel={onToggleStreamPanel}
           streamStatus={streamStatus}
           streamPaused={streamPaused}
         />
