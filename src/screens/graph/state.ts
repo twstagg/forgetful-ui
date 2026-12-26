@@ -39,7 +39,6 @@ export { graphRouteHref } from '../../router'
 /** Reveal a freshly created record in place (pan + select) per type. */
 export type RecordCreatedHandler = (type: GraphNodeType, id: number, label?: string) => void
 
-export const MAX_NODES = 100
 /**
  * What the focused request sends when the operator explicitly chooses the
  * unlimited budget. It is a request, not a promise: the server clamps

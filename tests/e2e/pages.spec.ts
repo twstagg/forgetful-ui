@@ -2359,7 +2359,9 @@ test('skills shows content, associations and importance_threshold filter', async
   // advertise; the read-only detail is covered by the asserts above.
   await page.getByRole('button', { name: 'More actions' }).click()
   await expect(page.getByLabel('Node budget')).toBeVisible()
-  await expect(page.getByRole('button', { name: 'Unlimited' })).toBeVisible()
+  await expect(page.getByLabel('Node budget')).toHaveAttribute('placeholder', 'Unlimited')
+  await expect(page.getByRole('button', { name: 'Unlimited' })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Apply' })).toHaveCount(0)
   await page.getByRole('button', { name: 'More actions' }).click()
   await expect(page.getByText('Linked memories')).toBeVisible()
   await expect(page.getByText('901')).toBeVisible()
