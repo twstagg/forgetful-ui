@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/react'
+import { act, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it } from 'vitest'
 import App from '../../src/App'
@@ -421,6 +421,98 @@ describe('overview load modes', () => {
     expect(
       await screen.findByText(/compact projection unavailable from this server/),
     ).toBeInTheDocument()
+  })
+})
+
+describe('load-mode switching during an active load', () => {
+  it('cancels the previous mode load when the mode changes mid-flight via the address', async () => {
+    window.history.replaceState(null, '', '/#/graph')
+    let compactSignal: AbortSignal | null = null
+    const fetcher = installFetchStub(
+      baseRoutes([
+        {
+          match: '/api/v1/graph',
+          handler: async (request: { url: URL; signal: AbortSignal | null }) => {
+            if (request.url.searchParams.get('projection') === 'compact') {
+              compactSignal = request.signal
+              await new Promise((resolve) => setTimeout(resolve, 500))
+              return jsonResponse({
+                nodes: [
+                  {
+                    id: 'memory_201',
+                    type: 'memory',
+                    label: 'Compact late memory',
+                    data: { id: 201, importance: 5 },
+                  },
+                ],
+                edges: [],
+                meta: compactMeta({
+                  memory_count: 1,
+                  total_memory_count: 1,
+                  sampled: false,
+                  truncated: false,
+                  has_more: false,
+                }),
+              })
+            }
+            const offset = Number(request.url.searchParams.get('offset') ?? 0)
+            return jsonResponse({
+              nodes: [
+                {
+                  id: 'memory_202',
+                  type: 'memory',
+                  label: 'Sequential switched memory',
+                  data: { id: 202, importance: 5 },
+                },
+              ],
+              edges: [],
+              meta: {
+                memory_count: 1,
+                total_memory_count: 1,
+                offset,
+                limit: Number(request.url.searchParams.get('limit') ?? 100),
+                has_more: false,
+                entity_count: 0,
+                project_count: 0,
+                document_count: 0,
+                code_artifact_count: 0,
+                file_count: 0,
+                skill_count: 0,
+                plan_count: 0,
+                task_count: 0,
+                edge_count: 0,
+              },
+            })
+          },
+        },
+      ]),
+    )
+    render(<App />)
+    // The compact probe is in flight when the address switches mode
+    // (the combobox is disabled during a load; this is the same
+    // transition a back/forward or pasted link makes).
+    await waitFor(() =>
+      expect(
+        fetcher.requests.some(
+          (r) =>
+            r.url.pathname === '/api/v1/graph' &&
+            r.url.searchParams.get('projection') === 'compact',
+        ),
+      ).toBe(true),
+    )
+    await act(async () => {
+      window.location.hash = '/graph?load=sequential'
+    })
+    expect(
+      await screen.findByRole('button', { name: /Sequential switched memory/ }),
+    ).toBeInTheDocument()
+    // The abandoned compact load was cancelled, not merely ignored:
+    // its transport signal is aborted, and its late answer never
+    // reaches the graph.
+    await waitFor(() => expect(compactSignal?.aborted).toBe(true))
+    await new Promise((resolve) => setTimeout(resolve, 600))
+    expect(screen.queryByRole('button', { name: /Compact late memory/ })).toBeNull()
+    expect(screen.getByLabelText('Load mode')).toHaveValue('sequential')
   })
 })
 
