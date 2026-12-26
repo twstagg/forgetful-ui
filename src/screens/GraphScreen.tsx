@@ -39,7 +39,6 @@ import {
   type GraphLayoutState,
   graphLayoutDefaults,
   graphRouteHref,
-  MAX_NODES,
   nextGraphBudget,
   readGraphLayout,
   serializeGraphLayout,
@@ -276,7 +275,7 @@ function GraphShellOverview({
       ? {
           includedTypes: null,
           scopedProjectId: route.projectId ?? (focus?.type === 'project' ? focus.id : null),
-          budgetCap: route.budget === 'all' ? null : (route.budget ?? MAX_NODES),
+          budgetCap: route.budget === null || route.budget === 'all' ? null : route.budget,
           requireConnection: true,
           obsolete: route.graphObsolete,
         }

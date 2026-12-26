@@ -1835,6 +1835,71 @@ describe('live updates switch, focus detail affordance and panel chrome', () => 
       expect(label?.className).toContain('tracking-[0.1em]')
       expect(label?.className).not.toContain('text-[11px]')
     }
+    // The Budget label wears the same ink colour as the other
+    // top-bar labels, and Batch (parallel mode) joins the style.
+    const budgetInput = screen.getByLabelText('Node budget') as HTMLInputElement
+    expect(budgetInput.labels?.[0]?.className).toContain('text-ink-soft')
+    expect(budgetInput.labels?.[0]?.className).not.toContain('text-muted-dark')
+    expect(budgetInput.placeholder).toBe('Unlimited')
+    // Comboboxes size to their widest option instead of a fixed width.
+    for (const select of [obsoleteSelect, loadSelect]) {
+      expect(select.className).toContain('field-sizing')
+      expect(select.className).not.toMatch(/w-\[/)
+    }
+  })
+
+  it('closes type browsers with the shared icon close button', async () => {
+    window.history.replaceState(null, '', '/#/graph')
+    installFetchStub(shellRoutes(false, false, true))
+    render(<App />)
+    const user = userEvent.setup()
+    await screen.findByRole('button', { name: /Memory 1/ })
+    await user.click(screen.getByRole('button', { name: 'Toggle Memories panel' }))
+    const close = await screen.findByRole('button', { name: 'Close Memories panel' })
+    // Same stylized icon affordance as the detail and status
+    // surfaces: an icon in a bordered square, no visible text.
+    expect(close.textContent?.trim()).toBe('')
+    expect(close.querySelector('svg')).not.toBeNull()
+    await user.click(close)
+    await waitFor(() =>
+      expect(screen.queryByRole('button', { name: 'Close Memories panel' })).toBeNull(),
+    )
+  })
+
+  it('orders cross-page after the load controls on the overview and hides it when focused', async () => {
+    installFetchStub(shellRoutes(false, false, true))
+    const view = render(<App />)
+    await screen.findByRole('region', { name: 'Graph canvas' })
+    const loadSelect = screen.getByLabelText('Load mode')
+    const crossPage = screen.getByRole('checkbox', { name: 'Cross-page links' })
+    // Overview order: ... Load/batch group, then Cross-page last.
+    expect(
+      crossPage.compareDocumentPosition(loadSelect) & Node.DOCUMENT_POSITION_PRECEDING,
+    ).not.toBe(0)
+    view.unmount()
+    window.history.replaceState(null, '', '/#/graph?node=memory_101')
+    installFetchStub(shellRoutes(false, false, true))
+    render(<App />)
+    await screen.findByRole('heading', { name: /Graph around/ })
+    expect(screen.queryByRole('checkbox', { name: 'Cross-page links' })).toBeNull()
+    expect(screen.queryByLabelText('Load mode')).toBeNull()
+    expect((screen.getByLabelText('Node budget') as HTMLInputElement).placeholder).toBe('Unlimited')
+  })
+
+  it('styles the Batch label like the other top-bar labels', async () => {
+    window.history.replaceState(null, '', '/#/graph')
+    installFetchStub(shellRoutes(false, false, true))
+    render(<App />)
+    const user = userEvent.setup()
+    await screen.findByRole('button', { name: /Memory 1/ })
+    await user.selectOptions(screen.getByLabelText('Load mode'), 'parallel')
+    await waitFor(() => expect(window.location.hash).toContain('load=parallel'))
+    const batchInput = screen.getByLabelText('Parallel batch size') as HTMLInputElement
+    const batchLabel = batchInput.labels?.[0]
+    expect(batchLabel?.textContent).toContain('Batch')
+    expect(batchLabel?.className).toContain('text-[10px]')
+    expect(batchLabel?.className).toContain('uppercase')
+    expect(batchLabel?.className).toContain('tracking-[0.1em]')
   })
 
   it('never shows a reframing-paused notice for camera input during loading', async () => {

@@ -47,8 +47,8 @@ export interface GraphFocus {
  * neighbourhood request (`max_nodes`) and bounds how many paged overview
  * memories are loaded. `'all'` is the explicit unlimited choice. `null` on
  * the route means the parameter was absent, so each view keeps the
- * behaviour it had before the budget control existed: 100 nodes for a
- * focused neighbourhood, every memory page for the overview.
+ * behaviour it had before the budget control existed: an unlimited
+ * focused neighbourhood and every overview memory page.
  *
  * Any whole number in [MIN, MAX] is accepted — the budget is a value the
  * operator types for their corpus, not one of four presets. A parameter
