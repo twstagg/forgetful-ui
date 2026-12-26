@@ -43,9 +43,7 @@ export function GraphCanvasPanel({
   onSkippedEdges,
   theme,
   loading = false,
-  loadMode,
   depth,
-  onUserInteracted,
   accessHighlightId = null,
 }: {
   nodes: GraphNodeRecord[]
@@ -56,9 +54,7 @@ export function GraphCanvasPanel({
   onSkippedEdges?: (count: number) => void
   theme?: 'light' | 'dark'
   loading?: boolean
-  loadMode?: GraphLoadMode
   depth?: number
-  onUserInteracted?: () => void
   accessHighlightId?: string | null
 }) {
   return (
@@ -82,9 +78,7 @@ export function GraphCanvasPanel({
           onSkippedEdges={onSkippedEdges}
           theme={theme}
           loading={loading}
-          loadMode={loadMode}
           depth={depth}
-          onUserInteracted={onUserInteracted}
           accessHighlightId={accessHighlightId}
         />
       </Suspense>
@@ -612,11 +606,7 @@ export function GraphBoardSection({
   titleCovered,
   boardPlanId,
   boardLiveSeq,
-  onCanvasUserInteracted,
-  reframePaused,
   accessHighlightId = null,
-  accessHighlightEnabled = false,
-  onToggleAccessHighlight,
   onLoadModeChange,
   onBatchSizeChange,
   focusDetailLabel,
@@ -668,11 +658,7 @@ export function GraphBoardSection({
   titleCovered?: boolean
   boardPlanId?: number | null
   boardLiveSeq?: number
-  onCanvasUserInteracted?: () => void
-  reframePaused?: boolean
   accessHighlightId?: string | null
-  accessHighlightEnabled?: boolean
-  onToggleAccessHighlight?: () => void
   onLoadModeChange?: (mode: GraphLoadMode) => void
   onBatchSizeChange?: (batchSize: number) => void
   focusDetailLabel?: string | null
@@ -724,14 +710,6 @@ export function GraphBoardSection({
               : 'absolute inset-0'
           }
         >
-          {reframePaused && (
-            <p
-              role="status"
-              className="absolute bottom-14 left-1/2 z-10 -translate-x-1/2 rounded-full border border-line-dark bg-surface-raised px-3 py-1 text-[11px] whitespace-nowrap text-ink-soft shadow-sm"
-            >
-              Automatic reframing paused — you took the camera
-            </p>
-          )}
           <GraphCanvasPanel
             nodes={merge.mergedNodes}
             edges={merge.mergedEdges}
@@ -741,9 +719,7 @@ export function GraphBoardSection({
             onSkippedEdges={onSkippedEdges}
             theme={theme}
             loading={graphLoading}
-            loadMode={route.loadMode}
             depth={route.depth}
-            onUserInteracted={onCanvasUserInteracted}
             accessHighlightId={accessHighlightId}
           />
         </div>
@@ -790,8 +766,6 @@ export function GraphBoardSection({
         onToggleStreamPanel={onToggleStreamPanel}
         streamStatus={streamStatus}
         streamPaused={streamPaused}
-        accessHighlightEnabled={accessHighlightEnabled}
-        onToggleAccessHighlight={onToggleAccessHighlight}
       />
       <div
         className={`absolute bottom-3 z-10 flex flex-col gap-1.5 ${mirrored ? 'right-3 items-end' : 'left-3 items-start'}`}
