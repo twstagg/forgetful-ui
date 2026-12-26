@@ -1,14 +1,14 @@
 import { lazy, Suspense, useEffect, useRef } from 'react'
 import type { GraphNodeRecord, GraphNodeType, SubgraphEdge } from '../../api/types'
 import { EmptyPanel, ErrorPanel } from '../../components/Feedback'
-import { CompressIcon } from '../../components/Icons'
+import { CompressIcon, XIcon } from '../../components/Icons'
 import type { ActivityStreamStatus } from '../../hooks/useActivityStream'
 import { type CapabilityState, featureState } from '../../hooks/useCapabilities'
 import type { ConnectionState } from '../../hooks/useConnection'
 import { nodeNumber } from '../../lib/format'
 import { nodeFocusLabel, nodeTypeLabel } from '../../lib/graphStyle'
 import type { GraphFocus, GraphLoadMode, GraphNodeBudget, GraphRoute } from '../../router'
-import { memoriesHref, plansHref } from '../../router'
+import { memoriesHref, plansHref, primaryFocus } from '../../router'
 import { PlanBoardSection } from '../plans/board'
 import {
   BoardBottomControls,
@@ -45,6 +45,7 @@ export function GraphCanvasPanel({
   loading = false,
   depth,
   accessHighlightId = null,
+  onNodeDoubleClick,
 }: {
   nodes: GraphNodeRecord[]
   edges: SubgraphEdge[]
@@ -56,6 +57,7 @@ export function GraphCanvasPanel({
   loading?: boolean
   depth?: number
   accessHighlightId?: string | null
+  onNodeDoubleClick?: (id: string, shiftKey: boolean) => void
 }) {
   return (
     <div className="absolute inset-0" aria-busy={loading || undefined}>
@@ -80,6 +82,7 @@ export function GraphCanvasPanel({
           loading={loading}
           depth={depth}
           accessHighlightId={accessHighlightId}
+          onNodeDoubleClick={onNodeDoubleClick}
         />
       </Suspense>
       {loading && (
@@ -605,6 +608,10 @@ export function GraphBoardSection({
   boardPlanId,
   boardLiveSeq,
   accessHighlightId = null,
+  focuses = [],
+  pendingFocuses = [],
+  onRemoveFocus,
+  onNodeDoubleClick,
   onLoadModeChange,
   onBatchSizeChange,
   focusDetailLabel,
@@ -655,6 +662,12 @@ export function GraphBoardSection({
   boardPlanId?: number | null
   boardLiveSeq?: number
   accessHighlightId?: string | null
+  /** The focused anchor set; `focus` is its primary (or gated) anchor. */
+  focuses?: GraphFocus[]
+  /** Shift-queued anchors awaiting the Shift release commit. */
+  pendingFocuses?: GraphFocus[]
+  onRemoveFocus?: (focus: GraphFocus) => void
+  onNodeDoubleClick?: (id: string, shiftKey: boolean) => void
   onLoadModeChange?: (mode: GraphLoadMode) => void
   onBatchSizeChange?: (batchSize: number) => void
   focusDetailLabel?: string | null
@@ -675,6 +688,7 @@ export function GraphBoardSection({
   onDismissNotice: () => void
   onClearProjectFilter: () => void
 }) {
+  const primary = primaryFocus(route)
   return (
     <section aria-label="Graph canvas" className="relative min-h-0 flex-1">
       {!sheetCovering && (
@@ -686,6 +700,7 @@ export function GraphBoardSection({
           titleCovered={titleCovered}
           isFocused={isFocused}
           focus={focus}
+          focuses={focuses}
           fg={fg}
           route={route}
           gate={gate}
@@ -722,6 +737,7 @@ export function GraphBoardSection({
             loading={graphLoading}
             depth={route.depth}
             accessHighlightId={accessHighlightId}
+            onNodeDoubleClick={onNodeDoubleClick}
           />
         </div>
       ) : boardPlanId === null || boardPlanId === undefined ? (
@@ -746,13 +762,53 @@ export function GraphBoardSection({
           selectedTaskId={
             effectiveNode?.type === 'task'
               ? nodeNumber(effectiveNode.id)
-              : route.focus?.type === 'task'
-                ? route.focus.id
+              : primary?.type === 'task'
+                ? primary.id
                 : null
           }
           onCloseBoard={onCloseBoard}
           onSelectTask={onStageSelectTask}
         />
+      )}
+      {(focuses.length > 0 || pendingFocuses.length > 0) && (
+        <fieldset className="pointer-events-none absolute left-1/2 top-14 z-20 m-0 flex max-w-[85%] -translate-x-1/2 flex-wrap justify-center gap-1.5 border-0 p-0">
+          <legend className="sr-only">Focused neighbourhoods</legend>
+          {focuses.map((anchor) => {
+            const anchorId = `${anchor.type}_${anchor.id}`
+            const label = nodeFocusLabel(anchor.type, anchor.id)
+            return (
+              <span
+                key={anchorId}
+                className="pointer-events-auto inline-flex items-center gap-1 rounded-full border border-line-dark bg-surface-raised py-0.5 pl-2.5 pr-1 text-[11px] font-medium whitespace-nowrap text-ink shadow-sm"
+              >
+                {label}
+                <button
+                  type="button"
+                  aria-label={`Remove ${label} from focused set`}
+                  title={`Remove ${label} from focused set`}
+                  className="inline-flex h-5 w-5 items-center justify-center rounded-full text-muted-dark hover:text-ink focus-visible:outline-2 focus-visible:outline-teal-300"
+                  onClick={() => onRemoveFocus?.(anchor)}
+                >
+                  <XIcon className="h-3 w-3" />
+                </button>
+              </span>
+            )
+          })}
+          {pendingFocuses.map((anchor) => {
+            const anchorId = `${anchor.type}_${anchor.id}`
+            const label = nodeFocusLabel(anchor.type, anchor.id)
+            return (
+              <span
+                key={`pending-${anchorId}`}
+                title="Pending — release Shift to focus together, Escape to cancel"
+                className="pointer-events-auto inline-flex items-center rounded-full border border-dashed border-line-dark bg-surface-raised/80 px-2.5 py-1 text-[11px] font-medium whitespace-nowrap text-ink-soft shadow-sm"
+              >
+                {label}
+                <span className="sr-only">(pending focus)</span>
+              </span>
+            )
+          })}
+        </fieldset>
       )}
       <BoardBottomControls
         mirrored={mirrored}
@@ -772,6 +828,11 @@ export function GraphBoardSection({
         {effectiveNode === null && !sessionInspectorActive && (
           <p className="pointer-events-none text-[11px] text-ink-soft">
             Select a node to inspect its record.
+          </p>
+        )}
+        {focuses.length === 0 && pendingFocuses.length === 0 && (
+          <p className="pointer-events-none text-[11px] text-ink-soft">
+            Double-click a node to focus its neighbourhood.
           </p>
         )}
       </div>

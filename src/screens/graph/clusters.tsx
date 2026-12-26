@@ -537,6 +537,7 @@ const BOARD_TEXT_BTN =
 export function BoardTopControls({
   isFocused,
   focus,
+  focuses = [],
   fg,
   route,
   gate,
@@ -560,6 +561,8 @@ export function BoardTopControls({
 }: {
   isFocused: boolean
   focus: GraphFocus | null
+  /** The whole focused set (depth applies to all anchors); focus is its primary. */
+  focuses?: GraphFocus[]
   fg: ReturnType<typeof useFocusedGraph>
   route: GraphRoute
   gate: ReturnType<typeof focusGate>
@@ -691,7 +694,7 @@ export function BoardTopControls({
             return (
               <a
                 key={depth}
-                href={graphRouteHref(route, { focus, depth })}
+                href={graphRouteHref(route, { focuses, depth })}
                 aria-current={active ? 'page' : undefined}
                 aria-label={`Depth ${depth}`}
                 className={`rounded px-1.5 py-1 text-[11px] font-medium whitespace-nowrap focus-visible:outline-2 focus-visible:outline-teal-300 ${
@@ -835,6 +838,7 @@ export function BoardTopControls({
         {titleCovered ? null : isFocused && focus !== null ? (
           <h2 className="min-w-0 max-w-[7rem] truncate text-[13px] font-semibold whitespace-nowrap text-ink min-[640px]:max-w-[9rem] min-[768px]:max-w-56">
             Graph around {nodeFocusLabel(focus.type, focus.id)}
+            {focuses.length > 1 ? ` +${focuses.length - 1} more` : ''}
           </h2>
         ) : (
           <span className="min-w-0 max-w-[7rem] truncate text-[13px] font-semibold whitespace-nowrap text-ink min-[640px]:max-w-[9rem] min-[768px]:max-w-56">
@@ -937,7 +941,7 @@ export function BoardTopControls({
                       return (
                         <a
                           key={depth}
-                          href={graphRouteHref(route, { focus, depth })}
+                          href={graphRouteHref(route, { focuses, depth })}
                           aria-current={active ? 'page' : undefined}
                           aria-label={`Depth ${depth}`}
                           onClick={() => setMenuOpen(false)}
@@ -1258,6 +1262,26 @@ export function focusGate(
   if (capabilities.status === 'loading') return 'waiting'
   if (typeDisabledByCapability(type, capabilities)) return 'closed'
   return 'open'
+}
+
+/**
+ * Capability gate for a focused set: closed when any anchor's type
+ * is disabled (that anchor is named), else waiting while discovery
+ * is unresolved for any gated anchor, else open. The returned
+ * focus is the anchor the gate is about (the primary when open).
+ */
+export function focusedGate(
+  focuses: readonly GraphFocus[],
+  capabilities: CapabilityState,
+): { state: 'open' | 'waiting' | 'closed'; focus: GraphFocus | null } {
+  let waiting: GraphFocus | null = null
+  for (const focus of focuses) {
+    const gate = focusGate(focus.type, capabilities)
+    if (gate === 'closed') return { state: 'closed', focus }
+    if (gate === 'waiting' && waiting === null) waiting = focus
+  }
+  if (waiting !== null) return { state: 'waiting', focus: waiting }
+  return { state: 'open', focus: focuses[0] ?? null }
 }
 
 export function featureForType(type: GraphNodeType): 'planning' | 'skills' | 'files' | null {

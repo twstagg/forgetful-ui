@@ -8,7 +8,7 @@ import { EDGE_GROUP_ORDER, type EdgeGroupId } from '../../lib/graphEdges'
 import { graphNodeHref } from '../../lib/graphNodeLinks'
 import { nodeTypeLabel, parseGraphNodeId } from '../../lib/graphStyle'
 import type { GraphNodeBudget, GraphRoute, PlansRoute } from '../../router'
-import { navigate, pushNavigate } from '../../router'
+import { navigate, primaryFocus, pushNavigate } from '../../router'
 import { EntityDetail } from '../EntitiesScreen'
 import { PlanDetailPanel, TaskDetailPanel } from '../plans/panels'
 import { SessionDetail } from '../SessionsScreen'
@@ -197,19 +197,20 @@ export function LeftColumn({
 }) {
   const isMobile = useMobileLayout()
   const urlParsed = urlDetailNodeId ? parseGraphNodeId(urlDetailNodeId) : null
+  const primary = primaryFocus(route)
   const richTaskId =
     effectiveNode?.type === 'task'
       ? nodeNumber(effectiveNode.id)
-      : effectiveNode === null && route.focus?.type === 'task'
-        ? route.focus.id
+      : effectiveNode === null && primary?.type === 'task'
+        ? primary.id
         : urlParsed?.type === 'task'
           ? urlParsed.id
           : null
   const richPlanId =
     effectiveNode?.type === 'plan'
       ? nodeNumber(effectiveNode.id)
-      : effectiveNode === null && route.focus?.type === 'plan'
-        ? route.focus.id
+      : effectiveNode === null && primary?.type === 'plan'
+        ? primary.id
         : urlParsed?.type === 'plan'
           ? urlParsed.id
           : null
@@ -220,14 +221,14 @@ export function LeftColumn({
     richTaskId !== null
       ? (planContextTask?.planId ??
         (effectiveNode?.type === 'task' ? asNumber(effectiveNode.data.plan_id) : null) ??
-        (route.focus?.type === 'plan' ? route.focus.id : null) ??
+        (primary?.type === 'plan' ? primary.id : null) ??
         route.planAnchorId)
       : null
   const richEntityId =
     effectiveNode?.type === 'entity'
       ? nodeNumber(effectiveNode.id)
-      : effectiveNode === null && route.focus?.type === 'entity'
-        ? route.focus.id
+      : effectiveNode === null && primary?.type === 'entity'
+        ? primary.id
         : urlParsed?.type === 'entity'
           ? urlParsed.id
           : null
@@ -382,8 +383,8 @@ export function LeftColumn({
                   page: route.page,
                   planId: richPlanId,
                   taskId:
-                    route.focus?.type === 'task'
-                      ? route.focus.id
+                    primary?.type === 'task'
+                      ? primary.id
                       : planContextTask?.planId === richPlanId
                         ? planContextTask.taskId
                         : null,

@@ -41,7 +41,7 @@ describe('legacy search address', () => {
     expect(route.browser).toBe('search')
     expect(route.searchQ).toBe('acme')
     expect(route.q).toBeNull()
-    expect(route.focus).toBeNull()
+    expect(route.focuses).toEqual([])
   })
 
   it('keeps graph search sq separate from the memories browser q', async () => {
