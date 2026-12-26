@@ -48,9 +48,7 @@ export function GraphCanvasPanel({
   onSkippedEdges,
   theme,
   loading = false,
-  loadMode,
   depth,
-  onUserInteracted,
   accessHighlightId = null,
 }: {
   nodes: GraphNodeRecord[]
@@ -61,9 +59,7 @@ export function GraphCanvasPanel({
   onSkippedEdges?: (count: number) => void
   theme?: 'light' | 'dark'
   loading?: boolean
-  loadMode?: GraphLoadMode
   depth?: number
-  onUserInteracted?: () => void
   accessHighlightId?: string | null
 }) {
   return (
@@ -87,9 +83,7 @@ export function GraphCanvasPanel({
           onSkippedEdges={onSkippedEdges}
           theme={theme}
           loading={loading}
-          loadMode={loadMode}
           depth={depth}
-          onUserInteracted={onUserInteracted}
           accessHighlightId={accessHighlightId}
         />
       </Suspense>
@@ -675,11 +669,7 @@ export function GraphBoardSection({
   boardDetailLabel,
   onShowBoardDetail,
   boardLiveSeq,
-  onCanvasUserInteracted,
-  reframePaused,
   accessHighlightId = null,
-  accessHighlightEnabled = false,
-  onToggleAccessHighlight,
   onLoadModeChange,
   onBatchSizeChange,
   focusDetailLabel,
@@ -735,11 +725,7 @@ export function GraphBoardSection({
   boardDetailLabel?: string | null
   onShowBoardDetail?: () => void
   boardLiveSeq?: number
-  onCanvasUserInteracted?: () => void
-  reframePaused?: boolean
   accessHighlightId?: string | null
-  accessHighlightEnabled?: boolean
-  onToggleAccessHighlight?: () => void
   onLoadModeChange?: (mode: GraphLoadMode) => void
   onBatchSizeChange?: (batchSize: number) => void
   focusDetailLabel?: string | null
@@ -870,8 +856,6 @@ export function GraphBoardSection({
           onToggleStreamPanel={onToggleStreamPanel}
           streamStatus={streamStatus}
           streamPaused={streamPaused}
-          accessHighlightEnabled={accessHighlightEnabled}
-          onToggleAccessHighlight={onToggleAccessHighlight}
         />
         {!boardEclipsed && (
           <div
