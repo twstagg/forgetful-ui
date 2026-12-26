@@ -74,8 +74,9 @@ const focusedCache = new Map<string, SubgraphResponse>()
  *   A focussed centre (`keepId`) always passes.
  *
  * When no memory in the response carries an `is_obsolete` flag at
- * all, the server was asked with `obsolete=only` and filtered
- * itself (graph node data does not always carry the flag), so the
+ * all, the server was asked for obsolete-only (wire value
+ * `obsolete`) and filtered itself (graph node data does not always
+ * carry the flag), so the
  * returned memories pass as kept obsolete memories instead of
  * being dropped for lacking a field the server never sends.
  */
