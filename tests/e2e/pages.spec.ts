@@ -573,6 +573,14 @@ async function installBaseApi(page: Page, options: PageApiOptions = {}) {
   return requests
 }
 
+/** Open the browser Filters popover when the bar folded its controls. */
+async function openFiltersIfPresent(page: Page) {
+  const filters = page.getByRole('button', { name: 'Filters' })
+  if (!(await filters.isVisible().catch(() => false))) return
+  if ((await filters.getAttribute('aria-expanded')) === 'true') return
+  await filters.click()
+}
+
 const syntheticMemory = {
   id: 901,
   title: 'Synthetic dashboard memory',
@@ -678,7 +686,7 @@ test('projects uses bounded server pages and preserves page context', async ({ p
       url.searchParams.get('offset') === '0'
     )
   })
-  await page.getByLabel('Status filter').selectOption('active')
+  await page.getByRole('combobox', { name: 'Status filter' }).selectOption('active')
   await filterRequestPromise
   await expect(page).toHaveURL(/#\/graph\?browser=projects&projectStatus=active$/)
   await expect(page.getByText('Page 1 of 2')).toBeVisible()
@@ -903,6 +911,7 @@ test('every resource list pages with totals, filters, history and out-of-range r
           url.searchParams.get('limit') === '20'
         )
       })
+      await openFiltersIfPresent(target)
       await testCase.applyFilter(target)
       await filterRequest
       await expect(target.getByText('Page 1 of 3')).toBeVisible()
@@ -950,11 +959,12 @@ test('projects supports filters, detail and project memory link', async ({ page 
     const url = new URL(request.url())
     return url.pathname === '/api/v1/projects' && url.searchParams.get('status') === 'active'
   })
-  await page.getByLabel('Status filter').selectOption('active')
+  await page.getByRole('combobox', { name: 'Status filter' }).selectOption('active')
   const statusRequest = await statusRequestPromise
   await expect(page).toHaveURL(/#\/graph\?browser=projects&projectStatus=active$/)
   expect(new URL(statusRequest.url()).searchParams.get('status')).toBe('active')
 
+  await openFiltersIfPresent(page)
   await page.getByRole('textbox', { name: 'Repository filter' }).fill('synthetic/repo')
   const repoRequestPromise = page.waitForRequest((request) => {
     const url = new URL(request.url())
@@ -2044,6 +2054,7 @@ test('documents filters and renders content as inert text', async ({ page }) => 
   await expect(page).toHaveURL(/#\/graph\?project=1&browser=documents$/)
   expect(new URL(documentProjectRequest.url()).searchParams.get('project_id')).toBe('1')
 
+  await openFiltersIfPresent(page)
   await page.getByRole('textbox', { name: 'Document type filter' }).fill('markdown')
   const documentTypeRequestPromise = page.waitForRequest((request) => {
     const url = new URL(request.url())
@@ -2202,6 +2213,7 @@ test('code artifacts show readable inert source with project/language filters', 
   await codeProjectRequestPromise
   await expect(page).toHaveURL(/#\/graph\?project=1&browser=code$/)
 
+  await openFiltersIfPresent(page)
   await page.getByRole('textbox', { name: 'Language filter' }).fill('typescript')
   const codeLanguageRequestPromise = page.waitForRequest((request) => {
     const url = new URL(request.url())
@@ -2243,6 +2255,7 @@ test('files shows metadata without binary data when enabled', async ({ page }) =
   await fileProjectRequestPromise
   await expect(page).toHaveURL(/#\/graph\?node=file_75&project=1&browser=files$/)
 
+  await openFiltersIfPresent(page)
   await page.getByRole('textbox', { name: 'MIME type filter' }).fill('image/png')
   const fileMimeRequestPromise = page.waitForRequest((request) => {
     const url = new URL(request.url())
@@ -2301,6 +2314,7 @@ test('skills shows content, associations and importance_threshold filter', async
     const url = new URL(request.url())
     return url.pathname === '/api/v1/skills' && url.searchParams.get('importance_threshold') === '8'
   })
+  await openFiltersIfPresent(page)
   await page.getByLabel('Minimum importance').selectOption('8')
   const skillImportanceRequest = await skillImportanceRequestPromise
   await expect(page).toHaveURL(/#\/graph\?node=skill_76&project=1&importance=8&browser=skills$/)
@@ -2850,6 +2864,7 @@ test('document type filter supports arbitrary current and custom values', async 
   const architectureRequest = await architectureRequestPromise
   await expect(page.getByRole('list', { name: 'Documents' })).toBeVisible()
   const typeFilter = page.getByRole('textbox', { name: 'Document type filter' })
+  await openFiltersIfPresent(page)
   await expect(typeFilter).toHaveValue('architecture')
   expect(new URL(architectureRequest.url()).searchParams.get('document_type')).toBe('architecture')
 
@@ -3716,6 +3731,7 @@ test('project options load late pages for Files and Plans without a reload on pa
   const select = page
     .getByRole('region', { name: 'Browse collections' })
     .getByRole('combobox', { name: 'Project filter', exact: true })
+  await openFiltersIfPresent(page)
   await expect(select.getByRole('option')).toHaveCount(206)
   await expect(select.locator('option:checked')).toHaveText('Synthetic option project 1001')
   const optionRequests = () => requests.filter((url) => url.pathname === '/api/v1/projects')
@@ -3730,6 +3746,7 @@ test('project options load late pages for Files and Plans without a reload on pa
   ]).toEqual(['0', '100', '200'])
 
   const before = optionRequests().length
+  await openFiltersIfPresent(page)
   await page.getByRole('textbox', { name: 'MIME type filter' }).fill('image/png')
   await page.getByRole('button', { name: 'Apply MIME filter' }).click()
   await expect(page).toHaveURL(/mime=image%2Fpng/)
@@ -3902,4 +3919,152 @@ test('sidebar keeps Graph reachable on short desktop viewports', async ({ page }
   await expect(graphLink).toBeVisible()
   await graphLink.click()
   await expect(page).toHaveURL(/#\/graph/)
+})
+
+test('plan stage round trip preserves the camera and corpus', async ({ page }) => {
+  await installBaseApi(page, {
+    projects: [syntheticProject],
+    plans: [syntheticPlan],
+    taskSummaries: [syntheticTaskSummary, syntheticTaskAllSummary],
+    taskDetails: [syntheticTaskDetail, syntheticTaskAllDetail],
+  })
+  await page.route('**/api/v1/graph**', async (route) => {
+    const url = new URL(route.request().url())
+    const nodes = [
+      {
+        id: 'plan_55',
+        type: 'plan',
+        label: 'Synthetic plan',
+        data: { id: 55, title: 'Synthetic plan' },
+      },
+      {
+        id: 'task_66',
+        type: 'task',
+        label: 'Synthetic task',
+        data: { id: 66, title: 'Synthetic task', plan_id: 55 },
+      },
+    ]
+    if (url.pathname === '/api/v1/graph/subgraph') {
+      await route.fulfill(
+        json({
+          nodes,
+          edges: [{ id: 'e1', source: 'plan_55', target: 'task_66', type: 'plan_task' }],
+          meta: {
+            center_node_id: 'task_66',
+            depth: 1,
+            node_types: ['plan', 'task'],
+            max_nodes: 100,
+            edge_count: 1,
+            truncated: false,
+          },
+        }),
+      )
+      return
+    }
+    await route.fulfill(
+      json({
+        nodes,
+        edges: [{ id: 'e1', source: 'plan_55', target: 'task_66', type: 'plan_task' }],
+        meta: {
+          memory_count: 0,
+          total_memory_count: 0,
+          offset: 0,
+          limit: 100,
+          has_more: false,
+          entity_count: 0,
+          project_count: 0,
+          document_count: 0,
+          code_artifact_count: 0,
+          file_count: 0,
+          skill_count: 0,
+          plan_count: 1,
+          task_count: 1,
+          edge_count: 1,
+        },
+      }),
+    )
+  })
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto('/#/graph?browser=plans&types=plan,task')
+  await page.getByRole('link', { name: /Synthetic plan/ }).click()
+  await expect(page.getByRole('heading', { name: 'Synthetic plan' })).toBeVisible()
+  const container = page.locator('[data-graph-engine]')
+  await expect(container).toHaveAttribute('data-graph-engine', 'stopped', { timeout: 15_000 })
+  const cameraBefore = await container.getAttribute('data-graph-camera')
+  expect(cameraBefore).not.toBeNull()
+
+  await page.getByRole('button', { name: 'Open task board' }).click()
+  await expect(page.locator('[data-plan-stage]')).toBeVisible()
+  await expect(page.locator('[data-plan-stage] [data-plan-board]')).toBeVisible()
+  await expect(page.locator('canvas')).toBeHidden()
+
+  await page.getByRole('button', { name: 'Close task board' }).click()
+  await expect(page.locator('[data-plan-stage]')).toHaveCount(0)
+  await expect(page.locator('canvas')).toBeVisible()
+  expect(await container.getAttribute('data-graph-camera')).toBe(cameraBefore)
+})
+
+test('projects browser wraps search above filters and folds the overflow into a popover', async ({
+  page,
+}) => {
+  await installBaseApi(page, { projects: [syntheticProject] })
+  await page.setViewportSize({ width: 1100, height: 800 })
+  await page.goto('/#/projects')
+  const search = page.getByRole('textbox', { name: 'Search projects by name' })
+  await expect(search).toBeVisible()
+  // Default pane: search has its own row, the status filter stays
+  // inline below it, and the repository filter folds into the
+  // popover (opening it by hand still works).
+  await expect(page.getByRole('combobox', { name: 'Status filter' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Filters' })).toBeVisible()
+  const searchBox = await search.boundingBox()
+  expect(searchBox?.width ?? 0).toBeGreaterThanOrEqual(150)
+  await expect(page.getByRole('textbox', { name: 'Repository filter' })).toBeHidden()
+  await page.getByRole('combobox', { name: 'Status filter' }).selectOption('active')
+  await expect(page).toHaveURL(/projectStatus=active/)
+  await expect(page.getByText(/Status: Active/)).toBeVisible()
+  await page.getByRole('button', { name: 'Filters' }).click()
+  await expect(page.getByRole('textbox', { name: 'Repository filter' })).toBeVisible()
+  await page.getByRole('button', { name: 'Filters' }).click()
+  // Widening the pane to its maximum releases the fold entirely
+  // (the resize handle shows once a record is selected).
+  await page.setViewportSize({ width: 2100, height: 800 })
+  await page.getByRole('separator', { name: 'Resize collections column' }).focus()
+  await page.keyboard.press('End')
+  await expect(page.getByRole('textbox', { name: 'Repository filter' })).toBeVisible({
+    timeout: 10_000,
+  })
+  await expect(page.getByRole('button', { name: 'Filters' })).toHaveCount(0)
+})
+
+test('hosted memories browser keeps search usable in a squashed column', async ({ page }) => {
+  await page.addInitScript(() => {
+    try {
+      window.localStorage.setItem(
+        'forgetful-ui.graph-layout',
+        JSON.stringify({
+          version: 2,
+          leftOpen: true,
+          leftWidth: 280,
+          rightWidth: 300,
+          streamOpen: false,
+          streamPct: 50,
+          inViewOpen: false,
+        }),
+      )
+    } catch {
+      // Storage unavailable: the default column width applies.
+    }
+  })
+  await installBaseApi(page, { projects: [syntheticProject], memories: [syntheticMemory] })
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto('/#/graph?browser=memories')
+  const search = page.getByRole('textbox', { name: 'Search memories' })
+  await expect(search).toBeVisible({ timeout: 15_000 })
+  const searchBox = await search.boundingBox()
+  expect(searchBox?.width ?? 0).toBeGreaterThanOrEqual(150)
+  await expect(page.getByRole('button', { name: 'Filters' })).toBeVisible()
+  await expect(page.getByRole('combobox', { name: 'Project filter' })).toBeHidden()
+  await page.getByRole('button', { name: 'Filters' }).click()
+  await expect(page.getByRole('combobox', { name: 'Project filter' })).toBeVisible()
 })

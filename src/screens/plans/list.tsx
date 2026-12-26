@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { listPlans } from '../../api/client'
+import { BrowserControlsBar } from '../../components/BrowserControlsBar'
 import { EmptyPanel, ErrorPanel } from '../../components/Feedback'
 import { OutOfRangePanel } from '../../components/OutOfRangePanel'
 import { PaginationBar } from '../../components/PaginationBar'
@@ -73,14 +74,6 @@ export function PlansList({
           <h2 className="text-[11px] font-semibold uppercase tracking-[0.12em] text-muted">
             Plans
           </h2>
-          {list.state.status === 'ready' && (
-            <span className="text-[10px] text-muted">{list.state.data.total} total</span>
-          )}
-          {writeModeList && !showCreate && (
-            <button type="button" className="btn-compact" onClick={() => setShowCreate(true)}>
-              New plan
-            </button>
-          )}
         </div>
         {writeModeList && showCreate && (
           <div className="border-b border-line px-3 py-2.5">
@@ -96,32 +89,75 @@ export function PlansList({
             />
           </div>
         )}
-        <div className="flex flex-wrap items-center gap-2 border-b border-line px-3 py-2.5">
-          <ProjectSelectView
-            value={route.projectId}
-            onChange={(projectId) => updateRoute({ projectId })}
-            projects={projects}
-            loading={projectsQuery.state.status === 'loading'}
-            error={projectsQuery.state.status === 'error' ? projectsQuery.state.message : null}
-            onRetry={projectsQuery.retry}
-          />
-          <label htmlFor="plan-status-filter" className="sr-only">
-            Plan status filter
-          </label>
-          <select
-            id="plan-status-filter"
-            aria-label="Plan status filter"
-            value={route.status ?? ''}
-            onChange={(event) => updateRoute({ status: event.target.value || null })}
-            className="field"
-          >
-            <option value="">Any status</option>
-            <option value="draft">Draft</option>
-            <option value="active">Active</option>
-            <option value="completed">Completed</option>
-            <option value="archived">Archived</option>
-          </select>
-        </div>
+        <BrowserControlsBar
+          className="border-b border-line px-3 py-2.5"
+          search={null}
+          controls={[
+            {
+              id: 'project',
+              width: 130,
+              node: (
+                <>
+                  <ProjectSelectView
+                    value={route.projectId}
+                    onChange={(projectId) => updateRoute({ projectId })}
+                    projects={projects}
+                    loading={projectsQuery.state.status === 'loading'}
+                    error={
+                      projectsQuery.state.status === 'error' ? projectsQuery.state.message : null
+                    }
+                    onRetry={projectsQuery.retry}
+                  />
+                </>
+              ),
+            },
+            {
+              id: 'status',
+              width: 130,
+              node: (
+                <>
+                  <label htmlFor="plan-status-filter" className="sr-only">
+                    Plan status filter
+                  </label>
+                  <select
+                    id="plan-status-filter"
+                    aria-label="Plan status filter"
+                    value={route.status ?? ''}
+                    onChange={(event) => updateRoute({ status: event.target.value || null })}
+                    className="field"
+                  >
+                    <option value="">Any status</option>
+                    <option value="draft">Draft</option>
+                    <option value="active">Active</option>
+                    <option value="completed">Completed</option>
+                    <option value="archived">Archived</option>
+                  </select>
+                </>
+              ),
+            },
+          ]}
+          count={{
+            value: list.state.status === 'ready' ? list.state.data.total : null,
+            text: list.state.status === 'ready' ? `${list.state.data.total} total` : 'Loading',
+          }}
+          activeSummary={
+            [
+              route.projectId !== null ? `Project: ${projectNameFor(route.projectId)}` : null,
+              route.status
+                ? `Status: ${route.status[0]?.toUpperCase() ?? ''}${route.status.slice(1)}`
+                : null,
+            ]
+              .filter(Boolean)
+              .join(' · ') || null
+          }
+          trailing={
+            writeModeList && !showCreate ? (
+              <button type="button" className="btn-compact" onClick={() => setShowCreate(true)}>
+                New plan
+              </button>
+            ) : null
+          }
+        />
         {list.state.status === 'loading' && (
           <p className="p-4 text-[12px] text-muted">Loading plans…</p>
         )}

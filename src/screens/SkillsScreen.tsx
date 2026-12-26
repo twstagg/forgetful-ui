@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { getSkill, getSkillLinks, listSkills } from '../api/client'
+import { BrowserControlsBar } from '../components/BrowserControlsBar'
 import { DetailField } from '../components/DetailField'
 import { EmptyPanel, ErrorPanel } from '../components/Feedback'
 import IdTitleList from '../components/IdTitleList'
@@ -280,11 +281,6 @@ export default function SkillsScreen({
       <ResourceLayout
         listOnly={listOnly}
         listTitle="Skills"
-        listSummary={
-          list.state.status === 'ready' ? (
-            <span className="text-[10px] text-muted">{list.state.data.total} total</span>
-          ) : null
-        }
         detailTitle="Skill detail"
         selectedId={route.skillId}
         backHref={skillsHref({
@@ -295,65 +291,94 @@ export default function SkillsScreen({
         })}
         list={
           <>
-            <div className="flex flex-wrap items-center gap-2 border-b border-line px-3 py-2.5">
-              <ProjectSelect
-                value={route.projectId}
-                onChange={(projectId) => update({ projectId })}
-              />
-              <label htmlFor="skill-importance-filter" className="sr-only">
-                Minimum importance
-              </label>
-              <select
-                id="skill-importance-filter"
-                aria-label="Minimum importance"
-                value={route.importanceMin ?? ''}
-                onChange={(event) =>
-                  update({
-                    importanceMin: event.target.value === '' ? null : Number(event.target.value),
-                  })
-                }
-                className="field max-w-[150px]"
-              >
-                <option value="">Any importance</option>
-                {Array.from({ length: 10 }, (_, index) => index + 1).map((value) => (
-                  <option key={value} value={value}>
-                    Importance {value}+
-                  </option>
-                ))}
-              </select>
-              <form
-                className="flex min-w-0 items-center gap-1.5"
-                onSubmit={(event) => {
-                  event.preventDefault()
-                  update({ q: searchInput.trim() || null })
-                }}
-              >
-                <label htmlFor="skill-search" className="sr-only">
-                  Search skills by name
-                </label>
-                <input
-                  id="skill-search"
-                  aria-label="Search skills by name"
-                  value={searchInput}
-                  onChange={(event) => setSearchInput(event.target.value)}
-                  placeholder="Search titles"
-                  className="field max-w-[180px]"
-                />
-                <button type="submit" aria-label="Apply search" className="btn-compact">
-                  Apply
-                </button>
-              </form>
-              {writeMode && !showCreate && (
-                <button type="button" className="btn-compact" onClick={() => setShowCreate(true)}>
-                  New skill
-                </button>
-              )}
-              {writeMode && !showImport && (
-                <button type="button" className="btn-compact" onClick={() => setShowImport(true)}>
-                  Import skill
-                </button>
-              )}
-            </div>
+            <BrowserControlsBar
+              className="border-b border-line px-3 py-2.5"
+              search={{
+                value: searchInput,
+                onChange: setSearchInput,
+                placeholder: 'Search titles',
+                label: 'Search skills by name',
+                onSubmit: () => update({ q: searchInput.trim() || null }),
+              }}
+              controls={[
+                {
+                  id: 'project',
+                  width: 140,
+                  node: (
+                    <>
+                      <ProjectSelect
+                        value={route.projectId}
+                        onChange={(projectId) => update({ projectId })}
+                      />
+                    </>
+                  ),
+                },
+                {
+                  id: 'importance',
+                  width: 140,
+                  node: (
+                    <>
+                      <label htmlFor="skill-importance-filter" className="sr-only">
+                        Minimum importance
+                      </label>
+                      <select
+                        id="skill-importance-filter"
+                        aria-label="Minimum importance"
+                        value={route.importanceMin ?? ''}
+                        onChange={(event) =>
+                          update({
+                            importanceMin:
+                              event.target.value === '' ? null : Number(event.target.value),
+                          })
+                        }
+                        className="field max-w-[150px]"
+                      >
+                        <option value="">Any importance</option>
+                        {Array.from({ length: 10 }, (_, index) => index + 1).map((value) => (
+                          <option key={value} value={value}>
+                            Importance {value}+
+                          </option>
+                        ))}
+                      </select>
+                    </>
+                  ),
+                },
+              ]}
+              count={{
+                value: list.state.status === 'ready' ? list.state.data.total : null,
+                text: list.state.status === 'ready' ? `${list.state.data.total} total` : 'Loading',
+              }}
+              activeSummary={
+                [
+                  route.projectId !== null ? `Project #${route.projectId}` : null,
+                  route.importanceMin !== null ? `Importance ${route.importanceMin}+` : null,
+                ]
+                  .filter(Boolean)
+                  .join(' · ') || null
+              }
+              trailing={
+                <>
+                  {writeMode && !showCreate && (
+                    <button
+                      type="button"
+                      className="btn-compact"
+                      onClick={() => setShowCreate(true)}
+                    >
+                      New skill
+                    </button>
+                  )}
+                  {writeMode && !showImport && (
+                    <button
+                      type="button"
+                      className="btn-compact"
+                      onClick={() => setShowImport(true)}
+                    >
+                      Import skill
+                    </button>
+                  )}
+                </>
+              }
+            />
             {writeMode && showCreate && (
               <div className="border-b border-line p-3">
                 <SkillCreateForm
