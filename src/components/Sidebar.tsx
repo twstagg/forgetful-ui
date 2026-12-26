@@ -115,7 +115,16 @@ export function Sidebar({
   onToggleRailSide,
 }: SidebarProps) {
   const gate = useWriteGate(writesAdvertised)
-  const capabilityRows: { label: string; state: string; tone: string }[] = (
+  // Enabled dots borrow the graph's own colour scheme: planning,
+  // skills and files use their node colours (the same vars the
+  // In this view node list paints with), and the activity stream
+  // is green. Off and unknown keep the neutral tones.
+  const capabilityRows: {
+    label: string
+    state: string
+    tone: string
+    style?: { backgroundColor: string }
+  }[] = (
     [
       ['Planning', 'planning'],
       ['Skills', 'skills'],
@@ -124,6 +133,14 @@ export function Sidebar({
     ] as const
   ).map(([label, key]) => {
     const state = featureState(capabilities, key)
+    const nodeColorVar =
+      key === 'planning'
+        ? '--node-plan'
+        : key === 'skills'
+          ? '--node-skill'
+          : key === 'files'
+            ? '--node-file'
+            : null
     return {
       label,
       state:
@@ -136,10 +153,18 @@ export function Sidebar({
               : '…',
       tone:
         state === 'enabled'
-          ? 'bg-teal-300'
+          ? key === 'activity'
+            ? 'bg-green-500'
+            : nodeColorVar
+              ? ''
+              : 'bg-teal-300'
           : state === 'disabled'
             ? 'bg-slate-500'
             : 'bg-amber-300',
+      style:
+        state === 'enabled' && nodeColorVar
+          ? { backgroundColor: `var(${nodeColorVar})` }
+          : undefined,
     }
   })
   // Collapsed navigation is an icon rail at a remembered width: the choice
@@ -291,6 +316,7 @@ export function Sidebar({
               <span
                 key={row.label}
                 className={`h-2 w-2 rounded-full ${row.tone}`}
+                style={row.style}
                 title={`${row.label}: ${row.state}`}
               />
             ))}
@@ -320,7 +346,10 @@ export function Sidebar({
             <ul aria-label="Server capabilities" className="mt-2 space-y-1.5">
               {capabilityRows.map((row) => (
                 <li key={row.label} className="flex items-center gap-2 text-[11px]">
-                  <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${row.tone}`} />
+                  <span
+                    className={`h-1.5 w-1.5 shrink-0 rounded-full ${row.tone}`}
+                    style={row.style}
+                  />
                   <span className="flex-1 text-slate-300">{row.label}</span>
                   <span className="text-sidebar-muted">{row.state}</span>
                 </li>
