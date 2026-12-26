@@ -1429,18 +1429,28 @@ type SettledCamera = { k: number; tx: number; ty: number; width: number; height:
 async function settledCamera(page: Page): Promise<SettledCamera> {
   const graphContainer = page.locator('[data-graph-engine]')
   let settled = ''
+  let streak = 0
+  let lastSeen = ''
+  // Three consecutive equal reads spanning ~600ms: two reads can
+  // coincide on a starved-frame plateau mid-tween under load.
   await expect
     .poll(
       async () => {
-        const first = await graphContainer.getAttribute('data-graph-camera')
-        await page.waitForTimeout(350)
-        const second = await graphContainer.getAttribute('data-graph-camera')
-        settled = first !== null && first === second && first !== '1:0:0' ? first : ''
-        return settled
+        await page.waitForTimeout(200)
+        const current = await graphContainer.getAttribute('data-graph-camera')
+        if (current !== null && current === lastSeen && current !== '1:0:0') {
+          streak += 1
+          settled = current
+        } else {
+          streak = 0
+          settled = ''
+        }
+        lastSeen = current ?? ''
+        return streak
       },
-      { timeout: 15_000 },
+      { timeout: 20_000 },
     )
-    .not.toBe('')
+    .toBeGreaterThanOrEqual(3)
   const [k = 0, tx = 0, ty = 0] = settled.split(':').map(Number)
   const { width, height } = await page.locator('canvas').evaluate((canvas: HTMLCanvasElement) => ({
     width: canvas.clientWidth,
@@ -1460,6 +1470,13 @@ async function awaitEngineStopped(page: Page) {
     })
     .toBe('stopped')
   await page.waitForTimeout(700)
+}
+
+async function attemptWheelZoom(page: Page) {
+  const canvasBox = await page.locator('canvas').boundingBox()
+  if (!canvasBox) throw new Error('Canvas has no box')
+  await page.mouse.move(canvasBox.x + canvasBox.width / 2, canvasBox.y + canvasBox.height / 2)
+  await page.mouse.wheel(0, -600)
 }
 
 async function attemptCameraInput(page: Page) {
@@ -1500,24 +1517,31 @@ test('sequential loading locks the camera until the load completes', async ({ pa
   await expect(page.getByRole('img', { name: /with 200 nodes/ })).toBeVisible({ timeout: 15_000 })
   const before = await settledCamera(page)
   expect(before.k).toBeGreaterThan(0)
-  // Attempt twice, re-stabilising between attempts: an automatic
+  // Wheel twice, re-stabilising between attempts: an automatic
   // widen triggered by page two's commit can land during the first
   // attempt window under load, so the lock invariant is that the
-  // second attempt leaves the stabilised camera exact.
-  await attemptCameraInput(page)
+  // second attempt leaves the stabilised camera exact. Wheel is
+  // used for the equality proof because it cannot land a click on
+  // a node (selection pans by design); a drag attempt follows for
+  // the no-notice and final-fit assertions below.
+  await attemptWheelZoom(page)
   await page.waitForTimeout(300)
   const afterFirst = await settledCamera(page)
-  await attemptCameraInput(page)
+  await attemptWheelZoom(page)
   await page.waitForTimeout(300)
   const afterSecond = await settledCamera(page)
+  await attemptCameraInput(page)
   expect({ k: afterSecond.k, tx: afterSecond.tx, ty: afterSecond.ty }).toEqual({
     k: afterFirst.k,
     tx: afterFirst.tx,
     ty: afterFirst.ty,
   })
   await expect(page.getByText('Automatic reframing paused — you took the camera')).toHaveCount(0)
-  // Load-mode switching is disabled while the load is in progress.
+  // Load-mode switching is disabled while the load is in progress,
+  // and the cross-page and obsolete controls lock with it.
   await expect(page.getByLabel('Load mode')).toBeDisabled()
+  await expect(page.getByRole('checkbox', { name: 'Cross-page links' })).toBeDisabled()
+  await expect(page.getByLabel('Graph obsolete filter')).toBeDisabled()
 
   releaseGate()
   await expect.poll(() => counter.requests, { timeout: 15_000 }).toBe(5)
@@ -5484,6 +5508,61 @@ test('top-bar panel toggles are icon-only and top-bar controls are opaque', asyn
   expect(await backgroundAlpha(inlineObsolete)).toBe(1)
   expect(await backgroundAlpha(page.getByLabel('Node budget'))).toBe(1)
   expect(await backgroundAlpha(page.getByLabel('Load mode'))).toBe(1)
+  // Top-right canvas icon buttons keep their previous size
+  // (14px icon + 8px horizontal padding = 30px wide, 22px tall),
+  // for the pre-existing actions and the panel toggles alike.
+  for (const name of [
+    'Toggle activity stream panel',
+    'Toggle in this view panel',
+    'Reset layout',
+    'Re-frame graph',
+  ] as const) {
+    const box = await page.getByRole('button', { name }).boundingBox()
+    expect(box?.width ?? 0, name).toBeCloseTo(30, 0)
+    expect(box?.height ?? 0, name).toBeCloseTo(22, 0)
+  }
+  // Obsolete and Load labels match the Budget/Depth label style:
+  // 10px uppercase tracked text.
+  const labelStyleFor = (locator: ReturnType<typeof page.getByLabel>) =>
+    locator.evaluate((element) => {
+      const label = (element as HTMLSelectElement).labels?.[0]
+      if (!label) return null
+      const style = getComputedStyle(label)
+      return {
+        fontSize: style.fontSize,
+        textTransform: style.textTransform,
+        letterSpacing: style.letterSpacing,
+      }
+    })
+  const budgetStyle = await labelStyleFor(page.getByLabel('Node budget'))
+  for (const locator of [inlineObsolete, page.getByLabel('Load mode')]) {
+    const style = await labelStyleFor(locator)
+    expect(style?.fontSize).toBe(budgetStyle?.fontSize)
+    expect(style?.textTransform).toBe('uppercase')
+    expect(style?.letterSpacing).toBe('1px')
+  }
+  // The Planning capability dot uses the graph node colour for plans.
+  const planningDot = await page.evaluate(() => {
+    const row = [...document.querySelectorAll('li')].find((li) =>
+      li.textContent?.includes('Planning'),
+    )
+    const dot = row?.querySelector('span')
+    if (!dot) return null
+    const hex = getComputedStyle(document.documentElement).getPropertyValue('--node-plan').trim()
+    const rgb = /^#([0-9a-f]{6})$/i.exec(hex)
+    const expected = rgb?.[1]
+      ? [
+          Number.parseInt(rgb[1].slice(0, 2), 16),
+          Number.parseInt(rgb[1].slice(2, 4), 16),
+          Number.parseInt(rgb[1].slice(4, 6), 16),
+        ]
+      : null
+    return { actual: getComputedStyle(dot).backgroundColor, expected }
+  })
+  expect(planningDot?.expected).not.toBeNull()
+  expect(planningDot?.actual).toBe(
+    `rgb(${planningDot?.expected?.[0]}, ${planningDot?.expected?.[1]}, ${planningDot?.expected?.[2]})`,
+  )
 
   // Collapsed row at 1024: the same controls ride in the More menu,
   // still with a visible label and opaque faces. At sheet widths
