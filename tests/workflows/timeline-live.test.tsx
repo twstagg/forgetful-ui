@@ -257,6 +257,48 @@ describe('Timeline live activity stream', () => {
     expect(screen.queryByRole('link', { name: 'Open project #0' })).not.toBeInTheDocument()
   })
 
+  it('never prints the #0 placeholder for internal collection frames', async () => {
+    window.history.replaceState(null, '', '/#/timeline')
+    installEventSourceMock()
+    installFetchStub([
+      ...connectionRoutes,
+      capabilitiesRoute(true),
+      {
+        match: '/api/v1/activity',
+        handler: () =>
+          jsonResponse({
+            events: [
+              {
+                ...historicalEvent,
+                id: 911,
+                entity_type: 'internal',
+                entity_id: 0,
+                action: 'queried',
+                snapshot: { result_ids: [1, 2], total_count: 12 },
+              },
+              {
+                ...historicalEvent,
+                id: 912,
+                entity_type: 'memory',
+                entity_id: 0,
+                action: 'accessed',
+                snapshot: { total_count: 450 },
+              },
+            ],
+            total: 2,
+            limit: 20,
+            offset: 0,
+          }),
+      },
+    ])
+
+    render(<App />)
+    expect(await screen.findByText('queried internal list, 12 results')).toBeInTheDocument()
+    expect(screen.getByText('accessed memory list, 450 results')).toBeInTheDocument()
+    expect(screen.queryByText(/#0/)).toBeNull()
+    expect(screen.queryByRole('link', { name: /#0/ })).toBeNull()
+  })
+
   it('triggers catch-up GET when a sequence gap is detected on page 1', async () => {
     window.history.replaceState(null, '', '/#/timeline')
     const eventSource = installEventSourceMock()
@@ -342,7 +384,7 @@ describe('Timeline live activity stream', () => {
     ).toBeGreaterThanOrEqual(2)
   })
 
-  it('highlights the accessed graph node from the stream, and the toggle clears it', async () => {
+  it('highlights the accessed graph node automatically while the stream is connected', async () => {
     Object.defineProperty(window, 'innerWidth', { value: 1440, configurable: true })
     window.history.replaceState(null, '', '/#/graph')
     const eventSource = installEventSourceMock()
@@ -399,8 +441,9 @@ describe('Timeline live activity stream', () => {
     render(<App />)
     expect(await screen.findByRole('button', { name: /Access memory one/ })).toBeInTheDocument()
     const source = await waitForStream(eventSource)
-    const toggle = screen.getByRole('button', { name: 'Toggle activity access highlight' })
-    expect(toggle).toHaveAttribute('aria-pressed', 'true')
+    // No separate toggle: highlighting follows the live connection.
+    expect(screen.queryByRole('button', { name: 'Toggle activity access highlight' })).toBeNull()
+    expect(screen.queryByText('Access highlight')).toBeNull()
     await act(async () => {
       source.dispatch('open')
       source.dispatch(
@@ -434,9 +477,10 @@ describe('Timeline live activity stream', () => {
       )
     })
     expect(document.querySelector('[data-access-highlight="memory_102"]')).not.toBeNull()
-    // Toggling off clears the live highlight at once and blocks the next one.
-    await userEvent.click(toggle)
-    expect(toggle).toHaveAttribute('aria-pressed', 'false')
+    // Pausing the client stream (the graph Connected button) clears
+    // the live highlight at once; accesses cannot arrive while the
+    // socket is closed, and resume does not replay them.
+    await userEvent.click(screen.getByRole('button', { name: /Pause live stream/ }))
     await waitFor(() => expect(document.querySelector('[data-access-highlight]')).toBeNull())
     await act(async () => {
       source.dispatch(
@@ -452,12 +496,14 @@ describe('Timeline live activity stream', () => {
       )
     })
     expect(document.querySelector('[data-access-highlight]')).toBeNull()
-    // Toggling back on does not replay the access from while it was
-    // off; the next accessed node highlights as usual.
-    await userEvent.click(toggle)
+    await userEvent.click(screen.getByRole('button', { name: /Resume live stream/ }))
+    const resumed = await waitForStream(eventSource)
+    await act(async () => {
+      resumed.dispatch('open')
+    })
     expect(document.querySelector('[data-access-highlight]')).toBeNull()
     await act(async () => {
-      source.dispatch(
+      resumed.dispatch(
         'activity',
         JSON.stringify({
           seq: 24,
