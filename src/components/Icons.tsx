@@ -515,3 +515,20 @@ export function SpreadIcon({ className = 'h-4 w-4' }: IconProps) {
     </svg>
   )
 }
+
+export function FunnelIcon({ className = 'h-4 w-4' }: IconProps) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.8"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className={className}
+      aria-hidden="true"
+    >
+      <path d="M4 4h16l-6.2 7.2v5.6l-3.6 2.2v-7.8L4 4z" />
+    </svg>
+  )
+}

@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { getFile, listFiles } from '../api/client'
+import { BrowserControlsBar } from '../components/BrowserControlsBar'
 import { DetailField } from '../components/DetailField'
 import { EmptyPanel, ErrorPanel } from '../components/Feedback'
 import { FileCreateForm, FileDelete, FileEditor } from '../components/FileWrite'
@@ -208,11 +209,6 @@ export default function FilesScreen({
       <ResourceLayout
         listOnly={listOnly}
         listTitle="Files"
-        listSummary={
-          list.state.status === 'ready' ? (
-            <span className="text-[10px] text-muted">{list.state.data.total} total</span>
-          ) : null
-        }
         detailTitle="File metadata"
         selectedId={route.fileId}
         backHref={filesHref({
@@ -247,56 +243,76 @@ export default function FilesScreen({
                 )}
               </div>
             )}
-            <div className="flex flex-wrap items-center gap-2 border-b border-line px-3 py-2.5">
-              <ProjectSelect
-                value={route.projectId}
-                onChange={(projectId) => update({ projectId })}
-              />
-              <form
-                className="flex min-w-0 items-center gap-1.5"
-                onSubmit={(event) => {
-                  event.preventDefault()
-                  update({ mimeType: mimeInput.trim() || null })
-                }}
-              >
-                <label htmlFor="file-mime-filter" className="sr-only">
-                  MIME type filter
-                </label>
-                <input
-                  id="file-mime-filter"
-                  aria-label="MIME type filter"
-                  value={mimeInput}
-                  onChange={(event) => setMimeInput(event.target.value)}
-                  placeholder="MIME type"
-                  className="field max-w-[150px]"
-                />
-                <button type="submit" aria-label="Apply MIME filter" className="btn-compact">
-                  Apply
-                </button>
-              </form>
-              <form
-                className="flex min-w-0 items-center gap-1.5"
-                onSubmit={(event) => {
-                  event.preventDefault()
-                  update({ q: searchInput.trim() || null })
-                }}
-              >
-                <label htmlFor="file-search" className="sr-only">
-                  Search files by name
-                </label>
-                <input
-                  id="file-search"
-                  aria-label="Search files by name"
-                  value={searchInput}
-                  onChange={(event) => setSearchInput(event.target.value)}
-                  placeholder="Search titles"
-                  className="field max-w-[180px]"
-                />
-                <button type="submit" aria-label="Apply search" className="btn-compact">
-                  Apply
-                </button>
-              </form>
-            </div>
+            <BrowserControlsBar
+              className="border-b border-line px-3 py-2.5"
+              search={{
+                value: searchInput,
+                onChange: setSearchInput,
+                placeholder: 'Search titles',
+                label: 'Search files by name',
+                onSubmit: () => update({ q: searchInput.trim() || null }),
+              }}
+              controls={[
+                {
+                  id: 'project',
+                  width: 140,
+                  node: (
+                    <>
+                      <ProjectSelect
+                        value={route.projectId}
+                        onChange={(projectId) => update({ projectId })}
+                      />
+                    </>
+                  ),
+                },
+                {
+                  id: 'mime-type',
+                  width: 200,
+                  node: (
+                    <>
+                      <form
+                        className="flex min-w-0 items-center gap-1.5"
+                        onSubmit={(event) => {
+                          event.preventDefault()
+                          update({ mimeType: mimeInput.trim() || null })
+                        }}
+                      >
+                        <label htmlFor="file-mime-filter" className="sr-only">
+                          MIME type filter
+                        </label>
+                        <input
+                          id="file-mime-filter"
+                          aria-label="MIME type filter"
+                          value={mimeInput}
+                          onChange={(event) => setMimeInput(event.target.value)}
+                          placeholder="MIME type"
+                          className="field max-w-[150px]"
+                        />
+                        <button
+                          type="submit"
+                          aria-label="Apply MIME filter"
+                          className="btn-compact"
+                        >
+                          Apply
+                        </button>
+                      </form>
+                    </>
+                  ),
+                },
+              ]}
+              count={{
+                value: list.state.status === 'ready' ? list.state.data.total : null,
+                text: list.state.status === 'ready' ? `${list.state.data.total} total` : 'Loading',
+              }}
+              activeSummary={
+                [
+                  route.projectId !== null ? `Project #${route.projectId}` : null,
+                  route.mimeType ? `MIME: ${route.mimeType}` : null,
+                ]
+                  .filter(Boolean)
+                  .join(' · ') || null
+              }
+            />
             {list.state.status === 'loading' && (
               <p className="p-4 text-[12px] text-muted">Loading files…</p>
             )}
