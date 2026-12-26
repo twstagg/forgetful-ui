@@ -74,7 +74,9 @@ describe('Semantic memory search client', () => {
     const bodies = searchRequests(fetcher).map(
       (request) => JSON.parse(request.body ?? '{}') as Record<string, unknown>,
     )
-    expect(bodies[0]).toEqual({ query: 'synthetic meaning query', k: 10, obsolete: 'only' })
+    // The UI mode `only` maps to the server-supported wire value
+    // `obsolete`; `all` passes through unchanged.
+    expect(bodies[0]).toEqual({ query: 'synthetic meaning query', k: 10, obsolete: 'obsolete' })
     expect(bodies[1]).toEqual({ query: 'synthetic meaning query', k: 10, obsolete: 'all' })
   })
 })
