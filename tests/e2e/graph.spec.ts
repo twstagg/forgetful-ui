@@ -5541,6 +5541,67 @@ test('top-bar panel toggles are icon-only and top-bar controls are opaque', asyn
     expect(style?.textTransform).toBe('uppercase')
     expect(style?.letterSpacing).toBe('1px')
   }
+  // Conformance: one shared height for every top-bar input and
+  // combobox, combobox widths fitted to their widest option, the
+  // Budget label in the same ink as the other labels, no
+  // Apply/Unlimited buttons, and the Unlimited placeholder.
+  const inlineHeights = await Promise.all(
+    [page.getByLabel('Node budget'), inlineObsolete, page.getByLabel('Load mode')].map((locator) =>
+      locator.evaluate((element) => element.getBoundingClientRect().height),
+    ),
+  )
+  expect(inlineHeights[0]).toBe(inlineHeights[1])
+  expect(inlineHeights[0]).toBe(inlineHeights[2])
+  const widestOptionFit = async (locator: ReturnType<typeof page.getByLabel>, options: string[]) =>
+    locator.evaluate((element, texts) => {
+      const select = element as HTMLSelectElement
+      const canvas = document.createElement('canvas')
+      const context = canvas.getContext('2d')
+      if (!context) return null
+      const style = getComputedStyle(select)
+      context.font = `${style.fontWeight} ${style.fontSize} ${style.fontFamily}`
+      const widest = Math.max(...texts.map((text) => context.measureText(text).width))
+      return { box: select.getBoundingClientRect().width, widest }
+    }, options)
+  const obsoleteFit = await widestOptionFit(inlineObsolete, [
+    'Not obsolete',
+    'All',
+    'Obsolete only',
+  ])
+  expect(obsoleteFit).not.toBeNull()
+  expect(obsoleteFit?.box ?? 0).toBeGreaterThanOrEqual((obsoleteFit?.widest ?? 0) + 12)
+  expect(obsoleteFit?.box ?? 0).toBeLessThanOrEqual((obsoleteFit?.widest ?? 0) + 44)
+  const loadFit = await widestOptionFit(page.getByLabel('Load mode'), [
+    'Compact projection',
+    'Sequential pages',
+    'Parallel pages',
+  ])
+  expect(loadFit?.box ?? 0).toBeLessThanOrEqual((loadFit?.widest ?? 0) + 44)
+  // The Load combobox is wider than Obsolete because its widest
+  // option is wider; neither carries a fixed width.
+  expect(loadFit?.box ?? 0).toBeGreaterThan(obsoleteFit?.box ?? 0)
+  const labelColorFor = (locator: ReturnType<typeof page.getByLabel>) =>
+    locator.evaluate((element) => {
+      const label = (element as HTMLSelectElement).labels?.[0]
+      return label ? getComputedStyle(label).color : null
+    })
+  const budgetColor = await labelColorFor(page.getByLabel('Node budget'))
+  expect(await labelColorFor(inlineObsolete)).toBe(budgetColor)
+  expect(await labelColorFor(page.getByLabel('Load mode'))).toBe(budgetColor)
+  await expect(page.getByRole('button', { name: 'Apply' })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Unlimited' })).toHaveCount(0)
+  await expect(page.getByLabel('Node budget')).toHaveAttribute('placeholder', 'Unlimited')
+  // Cross-page sits after the Load group on the overview row.
+  const loadBox = await page.getByLabel('Load mode').boundingBox()
+  const crossBox = await page.getByRole('checkbox', { name: 'Cross-page links' }).boundingBox()
+  expect(crossBox?.x ?? 0).toBeGreaterThan(loadBox?.x ?? 0)
+  // Batch joins the shared label style in parallel mode.
+  await page.getByLabel('Load mode').selectOption('parallel')
+  await expect(page.getByLabel('Parallel batch size')).toBeVisible({ timeout: 15_000 })
+  const batchStyle = await labelStyleFor(page.getByLabel('Parallel batch size'))
+  expect(batchStyle?.fontSize).toBe(budgetStyle?.fontSize)
+  expect(batchStyle?.textTransform).toBe('uppercase')
+  expect(batchStyle?.letterSpacing).toBe('1px')
   // The Planning capability dot uses the graph node colour for plans.
   const planningDot = await page.evaluate(() => {
     const row = [...document.querySelectorAll('li')].find((li) =>
@@ -5581,7 +5642,102 @@ test('top-bar panel toggles are icon-only and top-bar controls are opaque', asyn
   expect(await obsoleteLabelHeight(menuObsolete)).toBeGreaterThan(0)
   expect(await backgroundAlpha(menuObsolete)).toBe(1)
   expect(await backgroundAlpha(page.getByLabel('Load mode'))).toBe(1)
+  // The menu copies share the same height as the inline controls.
+  const menuBudget = page.getByLabel('Node budget')
+  expect(await menuBudget.evaluate((element) => element.getBoundingClientRect().height)).toBe(
+    await menuObsolete.evaluate((element) => element.getBoundingClientRect().height),
+  )
+  await expect(menuBudget).toHaveAttribute('placeholder', 'Unlimited')
   await page.keyboard.press('Escape')
+})
+
+test('focused view hides cross-page, defaults budget to unlimited, and shows every neighbour', async ({
+  page,
+}) => {
+  const subgraphParams: URLSearchParams[] = []
+  await page.route('**/health', (route) =>
+    route.fulfill(json({ status: 'healthy', service: 'Forgetful' })),
+  )
+  await page.route('**/api/v1/**', async (route) => {
+    const url = new URL(route.request().url())
+    if (url.pathname === '/api/v1/auth/info') {
+      await route.fulfill(json({ authEnabled: false, authMode: 'disabled' }))
+      return
+    }
+    if (url.pathname === '/api/v1/graph/subgraph') {
+      subgraphParams.push(url.searchParams)
+      const nodes = [
+        {
+          id: 'memory_101',
+          type: 'memory',
+          label: 'Focus centre memory',
+          depth: 0,
+          data: { id: 101, importance: 5 },
+        },
+        ...Array.from({ length: 149 }, (_, index) => {
+          const id = 102 + index
+          return {
+            id: `memory_${id}`,
+            type: 'memory',
+            label: `Neighbour ${id}`,
+            depth: 1,
+            data: { id, importance: 5 },
+          }
+        }),
+      ]
+      await route.fulfill(
+        json({
+          nodes,
+          edges: nodes.slice(1).map((node) => ({
+            id: `memory_101_${node.id}`,
+            source: 'memory_101',
+            target: node.id,
+            type: 'memory_link',
+          })),
+          meta: {
+            center_node_id: 'memory_101',
+            depth: 1,
+            node_types: ['memory'],
+            max_nodes: 150,
+            edge_count: 149,
+            truncated: false,
+          },
+        }),
+      )
+      return
+    }
+    if (url.pathname === '/api/v1/memories/101') {
+      await route.fulfill(
+        json({
+          id: 101,
+          title: 'Focus centre memory',
+          content: 'Synthetic.',
+          importance: 5,
+          keywords: [],
+          tags: [],
+          project_ids: [],
+          linked_memory_ids: [],
+        }),
+      )
+      return
+    }
+    await route.fulfill(json({ error: 'unexpected test request' }, 500))
+  })
+
+  await page.setViewportSize({ width: 2100, height: 1000 })
+  await page.goto('/#/graph?node=memory_101')
+  await expect(page.locator('canvas')).toBeVisible({ timeout: 15_000 })
+  await expect(page.getByRole('button', { name: /Neighbour 250/ })).toBeVisible({
+    timeout: 15_000,
+  })
+  // No budget parameter: the focused request is unlimited and the
+  // Budget placeholder says so instead of naming a finite default.
+  expect(subgraphParams[0]?.get('max_nodes')).toBe('100000')
+  await expect(page.getByLabel('Node budget')).toHaveAttribute('placeholder', 'Unlimited')
+  await expect(page.getByLabel('Node budget')).toHaveValue('')
+  // Cross-page edges are an overview-only control, like Load.
+  await expect(page.getByRole('checkbox', { name: 'Cross-page links' })).toHaveCount(0)
+  await expect(page.getByLabel('Load mode')).toHaveCount(0)
 })
 
 for (const loadMode of ['compact', 'sequential', 'parallel'] as const) {

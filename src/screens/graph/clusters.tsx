@@ -59,7 +59,6 @@ export function GraphControlCluster({
   onBatchSizeChange,
   rootClassName = 'flex flex-wrap items-center gap-x-3 gap-y-2',
   afterBudget,
-  showBudgetButtons = true,
   crossLabelVisible = true,
   graphObsolete = null,
   onGraphObsoleteChange,
@@ -77,7 +76,6 @@ export function GraphControlCluster({
   onBatchSizeChange?: (batchSize: number) => void
   rootClassName?: string
   afterBudget?: React.ReactNode
-  showBudgetButtons?: boolean
   crossLabelVisible?: boolean
   graphObsolete?: GraphObsoleteFilter | null
   onGraphObsoleteChange?: (value: GraphObsoleteFilter | null) => void
@@ -130,7 +128,7 @@ export function GraphControlCluster({
       >
         <label
           htmlFor={inputId}
-          className="flex flex-none items-center gap-1.5 text-[10px] font-medium uppercase tracking-[0.1em] text-muted-dark"
+          className="flex flex-none items-center gap-1.5 text-[10px] font-medium uppercase tracking-[0.1em] text-ink-soft"
         >
           Budget
           <input
@@ -142,27 +140,15 @@ export function GraphControlCluster({
             className="h-8 w-12 rounded border border-line-dark bg-surface-raised px-2 text-[12px] text-ink focus-visible:outline-2 focus-visible:outline-teal-300 min-[640px]:w-[3.25rem]"
             value={draft}
             onChange={(event) => setDraft(event.target.value)}
-            placeholder={mode === 'focused' ? '100' : 'All'}
+            placeholder="Unlimited"
             aria-label="Node budget"
             aria-invalid={invalidBudgetParam !== null}
             aria-describedby={describedBy || undefined}
           />
         </label>
-        {showBudgetButtons && (
-          <>
-            <button type="submit" className={BOARD_TEXT_BTN}>
-              Apply
-            </button>
-            <button
-              type="button"
-              className={BOARD_TEXT_BTN}
-              aria-pressed={unlimited}
-              onClick={() => onBudgetChange(unlimited ? null : 'all')}
-            >
-              Unlimited
-            </button>
-          </>
-        )}
+        {/* No Apply/Unlimited buttons: Enter in the box applies,
+            and typing all is the unlimited choice (the placeholder
+            names the empty state). Restore default stays. */}
         {(budget !== null || invalidBudgetParam !== null) && (
           <button type="button" className={BOARD_TEXT_BTN} onClick={() => onBudgetChange(null)}>
             Restore default
@@ -170,25 +156,6 @@ export function GraphControlCluster({
         )}
       </form>
       {afterBudget}
-      <label
-        className="inline-flex flex-none items-center gap-1.5 text-[11px] whitespace-nowrap text-ink-soft"
-        title="Cross-page links include memory links whose endpoints are on different overview pages; the compact projection always includes them."
-      >
-        <input
-          type="checkbox"
-          className="accent-teal disabled:opacity-60"
-          checked={compactTransport ? true : crossPageEdges}
-          disabled={compactTransport || loadLocked}
-          onChange={(event) => onCrossPageEdgesChange(event.target.checked)}
-          aria-label="Cross-page links"
-          aria-describedby={!crossPageEdges && !compactTransport ? crossOffId : undefined}
-        />
-        {crossLabelVisible && (
-          <span className="rounded-full border border-line-dark bg-surface-raised px-1.5 py-0.5">
-            Cross-page{compactTransport && ' (included)'}
-          </span>
-        )}
-      </label>
       {onGraphObsoleteChange && (
         <span className="inline-flex flex-none items-center gap-1.5">
           <label htmlFor={obsoleteId} className={BAR_LABEL_CLASS}>
@@ -203,7 +170,7 @@ export function GraphControlCluster({
                 ? 'Loading — the obsolete filter applies when the load finishes'
                 : undefined
             }
-            className="h-8 w-[5.75rem] rounded border border-line-dark bg-surface-raised px-1 text-[12px] text-ink focus-visible:outline-2 focus-visible:outline-teal-300 disabled:opacity-60"
+            className="h-8 [field-sizing:content] rounded border border-line-dark bg-surface-raised px-1 text-[12px] text-ink focus-visible:outline-2 focus-visible:outline-teal-300 disabled:opacity-60"
             value={graphObsolete ?? ''}
             onChange={(event) =>
               onGraphObsoleteChange(
@@ -231,7 +198,7 @@ export function GraphControlCluster({
             title={
               loadLocked ? 'Loading — mode switching available when the load finishes' : undefined
             }
-            className="h-8 rounded border border-line-dark bg-surface-raised px-1 text-[12px] text-ink focus-visible:outline-2 focus-visible:outline-teal-300 disabled:opacity-60"
+            className="h-8 [field-sizing:content] rounded border border-line-dark bg-surface-raised px-1 text-[12px] text-ink focus-visible:outline-2 focus-visible:outline-teal-300 disabled:opacity-60"
             value={loadMode ?? 'compact'}
             onChange={(event) => onLoadModeChange(event.target.value as GraphLoadMode)}
           >
@@ -240,7 +207,7 @@ export function GraphControlCluster({
             <option value="parallel">Parallel pages</option>
           </select>
           {loadMode === 'parallel' && onBatchSizeChange && (
-            <label className="inline-flex items-center gap-1">
+            <label className={`inline-flex items-center gap-1 ${BAR_LABEL_CLASS}`}>
               Batch
               <input
                 key={batchSize}
@@ -267,6 +234,28 @@ export function GraphControlCluster({
             </label>
           )}
         </span>
+      )}
+      {/* Cross-page follows the Load group on the overview and is hidden when focused, like Load. */}
+      {mode === 'overview' && (
+        <label
+          className="inline-flex flex-none items-center gap-1.5 text-[11px] whitespace-nowrap text-ink-soft"
+          title="Cross-page links include memory links whose endpoints are on different overview pages; the compact projection always includes them."
+        >
+          <input
+            type="checkbox"
+            className="accent-teal disabled:opacity-60"
+            checked={compactTransport ? true : crossPageEdges}
+            disabled={compactTransport || loadLocked}
+            onChange={(event) => onCrossPageEdgesChange(event.target.checked)}
+            aria-label="Cross-page links"
+            aria-describedby={!crossPageEdges && !compactTransport ? crossOffId : undefined}
+          />
+          {crossLabelVisible && (
+            <span className="rounded-full border border-line-dark bg-surface-raised px-1.5 py-0.5">
+              Cross-page{compactTransport && ' (included)'}
+            </span>
+          )}
+        </label>
       )}
       <button
         ref={helpButtonRef}
@@ -310,7 +299,7 @@ export function GraphControlCluster({
           effect.
         </p>
       )}
-      {!crossPageEdges && !compactTransport && (
+      {mode === 'overview' && !crossPageEdges && !compactTransport && (
         <p id={crossOffId} className="basis-full text-[10px] leading-relaxed text-amber-200">
           Cross-page links off: connections between pages are not shown.
         </p>
@@ -916,28 +905,14 @@ export function BoardTopControls({
                   <label className="flex items-center gap-1.5 text-[10px] font-medium uppercase tracking-[0.1em] text-ink-soft">
                     Budget
                     <input
-                      className="h-7 w-14 rounded border border-line-dark bg-surface-raised px-2 text-[12px] text-ink focus-visible:outline-2 focus-visible:outline-teal-300"
+                      className="h-8 w-14 rounded border border-line-dark bg-surface-raised px-2 text-[12px] text-ink focus-visible:outline-2 focus-visible:outline-teal-300"
                       value={menuBudgetDraft}
                       onChange={(event) => setMenuBudgetDraft(event.target.value)}
-                      placeholder={isFocused ? '100' : 'All'}
+                      placeholder="Unlimited"
                       aria-label="Node budget"
                     />
                   </label>
                   <div className="mt-1 flex items-center gap-1">
-                    <button type="submit" className={BOARD_TEXT_BTN}>
-                      Apply
-                    </button>
-                    <button
-                      type="button"
-                      className={BOARD_TEXT_BTN}
-                      aria-pressed={route.budget === 'all'}
-                      onClick={() => {
-                        onBudgetChange(route.budget === 'all' ? null : 'all')
-                        setMenuOpen(false)
-                      }}
-                    >
-                      Unlimited
-                    </button>
                     {route.budget !== null && (
                       <button
                         type="button"
@@ -979,22 +954,6 @@ export function BoardTopControls({
                   </div>
                 )}
                 <div className="border-b border-line-dark px-2 py-1.5">
-                  <label
-                    className="inline-flex items-center gap-1.5 text-[11px] whitespace-nowrap text-ink-soft"
-                    title="Cross-page links include memory links whose endpoints are on different overview pages; the compact projection always includes them."
-                  >
-                    <input
-                      type="checkbox"
-                      className="accent-teal disabled:opacity-60"
-                      checked={route.loadMode === 'compact' ? true : route.crossPageEdges}
-                      disabled={route.loadMode === 'compact' || loadLocked}
-                      onChange={(event) => onCrossPageEdgesChange(event.target.checked)}
-                      aria-label="Cross-page links"
-                    />
-                    <span className="rounded-full border border-line-dark bg-surface-raised px-1.5 py-0.5">
-                      Cross-page{route.loadMode === 'compact' && ' (included)'}
-                    </span>
-                  </label>
                   <div className="mt-1.5 flex items-center gap-1.5 text-[11px] whitespace-nowrap text-ink-soft">
                     <label htmlFor="menu-graph-obsolete" className={BAR_LABEL_CLASS}>
                       Obsolete
@@ -1008,7 +967,7 @@ export function BoardTopControls({
                           ? 'Loading — the obsolete filter applies when the load finishes'
                           : undefined
                       }
-                      className="h-8 w-[5.75rem] rounded border border-line-dark bg-surface-raised px-1 text-[12px] text-ink focus-visible:outline-2 focus-visible:outline-teal-300 disabled:opacity-60"
+                      className="h-8 [field-sizing:content] rounded border border-line-dark bg-surface-raised px-1 text-[12px] text-ink focus-visible:outline-2 focus-visible:outline-teal-300 disabled:opacity-60"
                       value={route.graphObsolete ?? ''}
                       onChange={(event) =>
                         navigate(
@@ -1040,7 +999,7 @@ export function BoardTopControls({
                             ? 'Loading — mode switching available when the load finishes'
                             : undefined
                         }
-                        className="h-8 rounded border border-line-dark bg-surface-raised px-1 text-[12px] text-ink focus-visible:outline-2 focus-visible:outline-teal-300 disabled:opacity-60"
+                        className="h-8 [field-sizing:content] rounded border border-line-dark bg-surface-raised px-1 text-[12px] text-ink focus-visible:outline-2 focus-visible:outline-teal-300 disabled:opacity-60"
                         value={route.loadMode}
                         onChange={(event) => onLoadModeChange(event.target.value as GraphLoadMode)}
                       >
@@ -1049,7 +1008,7 @@ export function BoardTopControls({
                         <option value="parallel">Parallel pages</option>
                       </select>
                       {route.loadMode === 'parallel' && onBatchSizeChange && (
-                        <label className="inline-flex items-center gap-1">
+                        <label className={`inline-flex items-center gap-1 ${BAR_LABEL_CLASS}`}>
                           Batch
                           <input
                             key={route.batchSize}
@@ -1076,6 +1035,24 @@ export function BoardTopControls({
                         </label>
                       )}
                     </div>
+                  )}
+                  {!isFocused && (
+                    <label
+                      className="inline-flex items-center gap-1.5 text-[11px] whitespace-nowrap text-ink-soft"
+                      title="Cross-page links include memory links whose endpoints are on different overview pages; the compact projection always includes them."
+                    >
+                      <input
+                        type="checkbox"
+                        className="accent-teal disabled:opacity-60"
+                        checked={route.loadMode === 'compact' ? true : route.crossPageEdges}
+                        disabled={route.loadMode === 'compact' || loadLocked}
+                        onChange={(event) => onCrossPageEdgesChange(event.target.checked)}
+                        aria-label="Cross-page links"
+                      />
+                      <span className="rounded-full border border-line-dark bg-surface-raised px-1.5 py-0.5">
+                        Cross-page{route.loadMode === 'compact' && ' (included)'}
+                      </span>
+                    </label>
                   )}
                   <button
                     type="button"
@@ -1314,10 +1291,13 @@ export function typeDisabledReason(
 }
 
 /**
- * The budget and cross-page controls, kept on the canvas panel in both
- * graph modes. Both choices live in the URL, so a shared link reproduces
- * the exact view. An absent budget parameter keeps the behaviour each view
- * had before this control existed (100 focused nodes; every overview
- * memory page), and Unlimited is an explicit step that carries its warning
- * inline rather than hiding behind a dialog.
+ * The budget control lives on the canvas panel in both graph modes;
+ * cross-page is overview-only, like the load-mode control. Both
+ * choices live in the URL, so a shared link reproduces the exact
+ * view. An absent budget parameter keeps the behaviour each view had
+ * before this control existed (an unlimited focused neighbourhood;
+ * every overview memory page). Typing `all` is the explicit
+ * unlimited step and carries its warning inline rather than hiding
+ * behind a dialog; there are no Apply/Unlimited buttons beside the
+ * box, Enter applies what is typed.
  */
