@@ -986,8 +986,6 @@ function GraphShellOverview({
             selectNode={handleNodeSelect}
             onSkippedEdges={setSkippedEdges}
             layout={layout}
-            setLayout={setLayout}
-            sheetLayout={sheetLayout}
             connection={connection}
             onToggleStream={handleStreamControlClick}
             onToggleStreamPanel={toggleStreamPanel}
