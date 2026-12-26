@@ -1706,6 +1706,16 @@ describe('capability status in the rail', () => {
     expect(rowText('Files')).toContain('On')
     expect(rowText('Activity stream')).toContain('On')
     expect(rowText('Write mode')).toBeTruthy()
+    // Enabled dots use the graph node colour scheme for planning,
+    // skills and files, and green for the activity stream.
+    const dotFor = (label: string) =>
+      [...rail().querySelectorAll('li')]
+        .find((li) => li.textContent?.includes(label))
+        ?.querySelector('span') as HTMLElement
+    expect(dotFor('Planning').style.backgroundColor).toBe('var(--node-plan)')
+    expect(dotFor('Skills').style.backgroundColor).toBe('var(--node-skill)')
+    expect(dotFor('Files').style.backgroundColor).toBe('var(--node-file)')
+    expect(dotFor('Activity stream').className).toContain('bg-green-500')
   })
 })
 
@@ -1798,6 +1808,16 @@ describe('live updates switch, focus detail affordance and panel chrome', () => 
     const obsoleteLabel = obsoleteSelect.labels?.[0]
     expect(obsoleteLabel?.textContent).toContain('Obsolete')
     expect(obsoleteLabel?.className).not.toContain('sr-only')
+    // Obsolete and Load labels share the Budget/Depth label style:
+    // small uppercase tracked text, not body-size sentence case.
+    const loadSelect = screen.getByLabelText('Load mode') as HTMLSelectElement
+    const loadLabel = loadSelect.labels?.[0]
+    for (const label of [obsoleteLabel, loadLabel]) {
+      expect(label?.className).toContain('text-[10px]')
+      expect(label?.className).toContain('uppercase')
+      expect(label?.className).toContain('tracking-[0.1em]')
+      expect(label?.className).not.toContain('text-[11px]')
+    }
   })
 
   it('never shows a reframing-paused notice for camera input during loading', async () => {
@@ -1896,9 +1916,17 @@ describe('live updates switch, focus detail affordance and panel chrome', () => 
     const loadMode = await screen.findByLabelText('Load mode')
     // While the sequential load runs the mode cannot be switched:
     // the combobox is disabled rather than letting two loads race.
+    // The cross-page and obsolete controls lock with it, so no
+    // graph parameter can change under the active load either.
+    const crossPage = screen.getByRole('checkbox', { name: 'Cross-page links' })
+    const obsoleteFilter = screen.getByLabelText('Graph obsolete filter')
     await waitFor(() => expect(loadMode).toBeDisabled())
+    await waitFor(() => expect(crossPage).toBeDisabled())
+    await waitFor(() => expect(obsoleteFilter).toBeDisabled())
     expect(await screen.findByRole('button', { name: /Mode switch memory/ })).toBeInTheDocument()
     await waitFor(() => expect(loadMode).not.toBeDisabled())
+    await waitFor(() => expect(crossPage).not.toBeDisabled())
+    await waitFor(() => expect(obsoleteFilter).not.toBeDisabled())
     await user.selectOptions(loadMode, 'parallel')
     await waitFor(() => expect(window.location.hash).toContain('load=parallel'))
     expect(loadMode).toHaveValue('parallel')

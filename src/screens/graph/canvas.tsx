@@ -696,7 +696,7 @@ export function GraphBoardSection({
           refreshGraphData={refreshGraphData}
           theme={theme}
           onToggleTheme={onToggleTheme}
-          loadModeDisabled={graphLoading}
+          loadLocked={graphLoading}
           streamOpen={effectiveStreamOpen ?? layout.streamOpen}
           inViewOpen={effectiveInViewOpen}
           onToggleStreamPanel={onToggleStreamPanel}
