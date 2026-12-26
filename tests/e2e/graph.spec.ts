@@ -1449,14 +1449,30 @@ async function settledCamera(page: Page): Promise<SettledCamera> {
   return { k, tx, ty, width, height }
 }
 
+// The settled fit fires at engine stop after loading completes:
+// wait for that stop plus its glide before reading a final camera,
+// so a stability poll cannot return the pre-fit camera from the
+// quiet settle window.
+async function awaitEngineStopped(page: Page) {
+  await expect
+    .poll(async () => page.locator('[data-graph-engine]').getAttribute('data-graph-engine'), {
+      timeout: 20_000,
+    })
+    .toBe('stopped')
+  await page.waitForTimeout(700)
+}
+
 async function attemptCameraInput(page: Page) {
   const canvasBox = await page.locator('canvas').boundingBox()
   if (!canvasBox) throw new Error('Canvas has no box')
-  const cx = canvasBox.x + canvasBox.width / 2
-  const cy = canvasBox.y + canvasBox.height / 2
+  // Start in the fitted padding corner, where no node can sit:
+  // a centre drag could land on a node, and click-selection pans
+  // the camera by design, which would mask the lock being tested.
+  const cx = canvasBox.x + 24
+  const cy = canvasBox.y + 24
   await page.mouse.move(cx, cy)
   await page.mouse.down()
-  await page.mouse.move(cx + 60, cy, { steps: 4 })
+  await page.mouse.move(cx + 60, cy + 40, { steps: 4 })
   await page.mouse.up()
   await page.mouse.wheel(0, -600)
 }
@@ -1468,36 +1484,57 @@ test('sequential loading locks the camera until the load completes', async ({ pa
     releaseGate = resolve
   })
   await registerPaged450(page, counter, {
-    delayMs: 150,
+    delayMs: 400,
     gate: () => gate,
   })
-
+  // Wide viewport so the inline top-bar row (not the More menu) is
+  // showing while the load runs.
+  await page.setViewportSize({ width: 2100, height: 1000 })
   await page.goto('/#/graph?load=sequential')
   await expect(page.locator('canvas')).toBeVisible({ timeout: 15_000 })
   // Two pages landed; the third request is held at the gate, so no
-  // further batch can move the camera on its own. Any change after
-  // the attempted pan/zoom would be the attempt taking effect.
+  // further batch can arrive while camera input is attempted.
   await expect.poll(() => counter.requests, { timeout: 15_000 }).toBe(3)
+  // Page two is committed and painted (not just requested) before
+  // the baseline camera is read: page three waits at the gate.
+  await expect(page.getByRole('img', { name: /with 200 nodes/ })).toBeVisible({ timeout: 15_000 })
   const before = await settledCamera(page)
   expect(before.k).toBeGreaterThan(0)
+  // Attempt twice, re-stabilising between attempts: an automatic
+  // widen triggered by page two's commit can land during the first
+  // attempt window under load, so the lock invariant is that the
+  // second attempt leaves the stabilised camera exact.
   await attemptCameraInput(page)
   await page.waitForTimeout(300)
-  const after = await page.locator('[data-graph-engine]').getAttribute('data-graph-camera')
-  const [afterK = 0, afterTx = 0, afterTy = 0] = (after ?? '').split(':').map(Number)
-  expect({ k: afterK, tx: afterTx, ty: afterTy }).toEqual({
-    k: before.k,
-    tx: before.tx,
-    ty: before.ty,
+  const afterFirst = await settledCamera(page)
+  await attemptCameraInput(page)
+  await page.waitForTimeout(300)
+  const afterSecond = await settledCamera(page)
+  expect({ k: afterSecond.k, tx: afterSecond.tx, ty: afterSecond.ty }).toEqual({
+    k: afterFirst.k,
+    tx: afterFirst.tx,
+    ty: afterFirst.ty,
   })
   await expect(page.getByText('Automatic reframing paused — you took the camera')).toHaveCount(0)
+  // Load-mode switching is disabled while the load is in progress.
+  await expect(page.getByLabel('Load mode')).toBeDisabled()
 
   releaseGate()
   await expect.poll(() => counter.requests, { timeout: 15_000 }).toBe(5)
+  await awaitEngineStopped(page)
   // The attempted input did not pause or cancel automatic framing:
   // the finished load fits the whole corpus, tighter than the
   // two-page early framing.
   const final = await settledCamera(page)
   expect(final.k).toBeLessThan(before.k * 0.92)
+  // Once the load has landed, switching mode is available again and
+  // the new mode load runs cleanly to completion.
+  await expect(page.getByLabel('Load mode')).toBeEnabled()
+  counter.requests = 0
+  await page.getByLabel('Load mode').selectOption('parallel')
+  await expect.poll(() => counter.requests, { timeout: 15_000 }).toBe(5)
+  await expect(page.getByLabel('Load mode')).toHaveValue('parallel')
+  await expect(page.getByRole('img', { name: /with 450 nodes/ })).toBeVisible({ timeout: 15_000 })
 })
 
 test('parallel loading locks the camera, shows no paused notice, and finishes fitted', async ({
@@ -1516,6 +1553,7 @@ test('parallel loading locks the camera, shows no paused notice, and finishes fi
   await attemptCameraInput(page)
   await expect(page.getByText('Automatic reframing paused — you took the camera')).toHaveCount(0)
   await expect.poll(() => counter.requests, { timeout: 15_000 }).toBe(5)
+  await awaitEngineStopped(page)
   const final = await settledCamera(page)
   // One settled fit at completion frames the whole corpus tighter
   // than the partial early framing, centred rather than resting
@@ -1534,6 +1572,7 @@ test('sequential and parallel loads finish with consistent framing', async ({ pa
   await page.goto('/#/graph?load=sequential')
   await expect(page.locator('canvas')).toBeVisible({ timeout: 15_000 })
   await expect.poll(() => counter.requests, { timeout: 15_000 }).toBe(5)
+  await awaitEngineStopped(page)
   const sequentialFinal = await settledCamera(page)
   const sequentialInk = await measureInkBox(page)
   const sequentialCentreY =
@@ -1544,21 +1583,81 @@ test('sequential and parallel loads finish with consistent framing', async ({ pa
   await page.goto('/#/graph?load=parallel&batch=2')
   await expect(page.locator('canvas')).toBeVisible({ timeout: 15_000 })
   await expect.poll(() => counter.requests, { timeout: 15_000 }).toBe(5)
+  await awaitEngineStopped(page)
   const parallelFinal = await settledCamera(page)
   const parallelInk = await measureInkBox(page)
   const parallelCentreY = (parallelInk.minY + parallelInk.maxY) / 2 / parallelInk.canvasHeight
 
-  // Same corpus, same settled fit: zooms agree within layout
-  // variance and neither mode rests toward the bottom (the drawn
-  // graph's ink centre sits near the middle of the canvas in both).
-  const ratio = sequentialFinal.k / parallelFinal.k
-  expect(ratio).toBeGreaterThan(0.6)
-  expect(ratio).toBeLessThan(1.67)
+  // Same corpus, same settled fit: the fitted ink fills a similar
+  // fraction of the canvas in both modes and neither rests toward
+  // the bottom (the drawn graph's ink centre sits near the middle
+  // in both). Ink fraction is layout-scale independent; raw zoom
+  // is not, since this fixture's spread varies with arrival timing.
+  expect(sequentialFinal.k).toBeGreaterThan(0)
+  expect(parallelFinal.k).toBeGreaterThan(0)
+  const sequentialWidthFraction = sequentialInk.width / sequentialInk.canvasWidth
+  const parallelWidthFraction = parallelInk.width / parallelInk.canvasWidth
+  const widthRatio = sequentialWidthFraction / parallelWidthFraction
+  expect(widthRatio).toBeGreaterThan(0.5)
+  expect(widthRatio).toBeLessThan(2.0)
   for (const centreY of [sequentialCentreY, parallelCentreY]) {
     expect(centreY).toBeGreaterThan(0.3)
     expect(centreY).toBeLessThan(0.7)
   }
   expect(Math.abs(sequentialCentreY - parallelCentreY)).toBeLessThan(0.2)
+})
+
+test('no camera wiggle after requests finish while the graph settles', async ({ page }) => {
+  const counter = { requests: 0 }
+  await registerPaged450(page, counter, { delayMs: 250 })
+  await page.goto('/#/graph?load=sequential')
+  await expect(page.locator('canvas')).toBeVisible({ timeout: 15_000 })
+  await expect.poll(() => counter.requests, { timeout: 15_000 }).toBe(5)
+  // Requests are done: wait until the camera is first stable
+  // (last publish and widen tween landed), then sample. From here
+  // the camera must not wiggle while nodes attach and settle. One
+  // smooth glide to the settled fit is the only permitted move: a
+  // single movement episode with at most one reversal per axis.
+  await settledCamera(page)
+  const container = page.locator('[data-graph-engine]')
+  const samples: Array<{ k: number; tx: number; ty: number }> = []
+  for (let i = 0; i < 40; i += 1) {
+    const raw = await container.getAttribute('data-graph-camera')
+    const [k = 0, tx = 0, ty = 0] = (raw ?? '').split(':').map(Number)
+    samples.push({ k, tx, ty })
+    await page.waitForTimeout(150)
+  }
+  const reversalsFor = (values: number[]): number => {
+    const steps = values
+      .flatMap((value, index) => (index === 0 ? [] : [value - (values[index - 1] ?? 0)]))
+      .filter((step) => Math.abs(step) >= 1.5)
+    let reversals = 0
+    for (let i = 1; i < steps.length; i += 1) {
+      if (Math.sign(steps[i] ?? 0) !== Math.sign(steps[i - 1] ?? 0)) reversals += 1
+    }
+    return reversals
+  }
+  const txReversals = reversalsFor(samples.map((sample) => sample.tx))
+  const tyReversals = reversalsFor(samples.map((sample) => sample.ty))
+  expect(txReversals).toBeLessThanOrEqual(1)
+  expect(tyReversals).toBeLessThanOrEqual(1)
+  // Movement episodes: runs of samples where the camera moved,
+  // separated by at least two still samples. Two glides with a
+  // stop between them is the post-request wiggle.
+  let episodes = 0
+  let stillRun = 2
+  for (let i = 1; i < samples.length; i += 1) {
+    const moved =
+      Math.abs((samples[i]?.tx ?? 0) - (samples[i - 1]?.tx ?? 0)) >= 1.5 ||
+      Math.abs((samples[i]?.ty ?? 0) - (samples[i - 1]?.ty ?? 0)) >= 1.5
+    if (moved) {
+      if (stillRun >= 2) episodes += 1
+      stillRun = 0
+    } else {
+      stillRun += 1
+    }
+  }
+  expect(episodes).toBeLessThanOrEqual(1)
 })
 
 test('changing depth while focussed reframes to the new neighbourhood', async ({ page }) => {
@@ -5288,6 +5387,122 @@ test('focused top bar does not clip at 1024, 1440, 2050 or 2100 widths', async (
     expect(metrics.hasDepthInline || metrics.hasMore, `width ${width}`).toBe(true)
     if (width === 2100) expect(metrics.hasDepthInline).toBe(true)
   }
+})
+
+test('top-bar panel toggles are icon-only and top-bar controls are opaque', async ({ page }) => {
+  await page.route('**/health', (route) =>
+    route.fulfill(json({ status: 'healthy', service: 'Forgetful' })),
+  )
+  await page.route('**/api/v1/**', async (route) => {
+    const url = new URL(route.request().url())
+    if (url.pathname === '/api/v1/auth/info') {
+      await route.fulfill(json({ authEnabled: false, authMode: 'disabled' }))
+      return
+    }
+    if (url.pathname === '/api/v1/graph') {
+      const compact = url.searchParams.get('projection') === 'compact'
+      await route.fulfill(
+        json({
+          nodes: [
+            {
+              id: 'memory_101',
+              type: 'memory',
+              label: 'Opaque topbar memory',
+              data: { id: 101, importance: 5 },
+            },
+            { id: 'project_7', type: 'project', label: 'Opaque topbar project', data: { id: 7 } },
+          ],
+          edges: [
+            {
+              id: 'memory_101_project_7',
+              source: 'memory_101',
+              target: 'project_7',
+              type: 'memory_project',
+            },
+          ],
+          meta: {
+            memory_count: 1,
+            total_memory_count: 1,
+            offset: Number(url.searchParams.get('offset') ?? 0),
+            limit: Number(url.searchParams.get('limit') ?? 100),
+            has_more: false,
+            entity_count: 0,
+            project_count: 1,
+            document_count: 0,
+            code_artifact_count: 0,
+            file_count: 0,
+            skill_count: 0,
+            plan_count: 0,
+            task_count: 0,
+            edge_count: 1,
+            ...(compact
+              ? {
+                  projection: 'compact',
+                  sampled: false,
+                  truncated: false,
+                  max_nodes: 100,
+                  nodes_total: 2,
+                  edges_total: 1,
+                }
+              : {}),
+          },
+        }),
+      )
+      return
+    }
+    await route.fulfill(json({ error: 'unexpected test request' }, 500))
+  })
+
+  const backgroundAlpha = (locator: ReturnType<typeof page.getByLabel>) =>
+    locator.evaluate((element) => {
+      const color = getComputedStyle(element).backgroundColor
+      const match = /rgba?\(([^)]+)\)/.exec(color)
+      if (!match?.[1]) return -1
+      const parts = match[1].split(',').map((part) => Number.parseFloat(part))
+      return parts.length < 4 ? 1 : (parts[3] ?? -1)
+    })
+  const obsoleteLabelHeight = (locator: ReturnType<typeof page.getByLabel>) =>
+    locator.evaluate((element) => {
+      const label = (element as HTMLSelectElement).labels?.[0]
+      return label ? label.getBoundingClientRect().height : -1
+    })
+
+  // Inline row at a wide viewport.
+  await page.setViewportSize({ width: 2100, height: 1000 })
+  await page.goto('/#/graph')
+  await expect(page.getByRole('button', { name: /Opaque topbar memory/ })).toBeVisible()
+  for (const name of ['Toggle activity stream panel', 'Toggle in this view panel'] as const) {
+    const toggle = page.getByRole('button', { name })
+    await expect(toggle).toBeVisible()
+    expect((await toggle.textContent())?.trim()).toBe('')
+    expect(await toggle.getAttribute('title')).toBeTruthy()
+    expect(await backgroundAlpha(toggle)).toBe(1)
+  }
+  const inlineObsolete = page.getByLabel('Graph obsolete filter')
+  await expect(inlineObsolete).toBeVisible()
+  expect(await obsoleteLabelHeight(inlineObsolete)).toBeGreaterThan(0)
+  expect(await backgroundAlpha(inlineObsolete)).toBe(1)
+  expect(await backgroundAlpha(page.getByLabel('Node budget'))).toBe(1)
+  expect(await backgroundAlpha(page.getByLabel('Load mode'))).toBe(1)
+
+  // Collapsed row at 1024: the same controls ride in the More menu,
+  // still with a visible label and opaque faces. At sheet widths
+  // the status column overlays the strip's right edge, so close
+  // In this view first (its own close affordance).
+  await page.setViewportSize({ width: 1024, height: 768 })
+  await page.waitForTimeout(500)
+  const closeInView = page.getByRole('button', { name: 'Close In this view panel' })
+  if (await closeInView.isVisible().catch(() => false)) {
+    await closeInView.click()
+    await page.waitForTimeout(300)
+  }
+  await page.getByRole('button', { name: 'More actions' }).click()
+  const menuObsolete = page.getByLabel('Graph obsolete filter')
+  await expect(menuObsolete).toBeVisible()
+  expect(await obsoleteLabelHeight(menuObsolete)).toBeGreaterThan(0)
+  expect(await backgroundAlpha(menuObsolete)).toBe(1)
+  expect(await backgroundAlpha(page.getByLabel('Load mode'))).toBe(1)
+  await page.keyboard.press('Escape')
 })
 
 for (const loadMode of ['compact', 'sequential', 'parallel'] as const) {

@@ -1484,7 +1484,10 @@ describe('top line surface', () => {
     ]
     const canvasSection = screen.getByRole('region', { name: 'Graph canvas' })
     for (const control of controls) {
-      let node: HTMLElement | null = control
+      // The control itself may carry an opaque face (budget box,
+      // selects); the rule is that no card container sits between
+      // the control and the canvas section.
+      let node: HTMLElement | null = control.parentElement
       let reachedSection = false
       while (node) {
         const tokens = (node.className?.toString().split(/\s+/) ?? []).filter(Boolean)
@@ -1674,27 +1677,20 @@ describe('capability status in the rail', () => {
     ).not.toBeInTheDocument()
   })
 
-  it('does not present Live updates as a server capability', async () => {
+  it('has no sidebar live-updates control and never presents one as a capability', async () => {
     window.history.replaceState(null, '', '/#/graph')
     installFetchStub(shellRoutes(false, false, true))
     render(<App />)
     await screen.findByRole('region', { name: 'In this view' })
-    const user = userEvent.setup()
     await within(rail()).findByText('Capabilities')
-    // The server-capability list carries only what discovery
-    // reported; the live-updates switch is this browser's client
-    // connection state and lives outside that list.
+    // The rail carries discovery facts only: no Connection section,
+    // no Live updates row or toggle anywhere in it. The client
+    // connection control is the graph canvas Connected button.
+    expect(within(rail()).queryByText('Connection')).toBeNull()
+    expect(within(rail()).queryByText(/Live updates/)).toBeNull()
+    expect(within(rail()).queryByRole('button', { name: /live updates/i })).toBeNull()
     const serverCapabilities = within(rail()).getByRole('list', { name: 'Server capabilities' })
     expect(within(serverCapabilities).queryByText('Live updates')).toBeNull()
-    expect(within(serverCapabilities).getByText('Activity stream')).toBeInTheDocument()
-    const toggle = within(rail()).getByRole('button', { name: 'Turn off live updates' })
-    expect(toggle).toBeInTheDocument()
-    await user.click(toggle)
-    expect(window.location.hash).toContain('live=0')
-    // The graph Connected button mirrors the same client state: a
-    // paused stream reads Paused even though the server capability
-    // stays on.
-    expect(await screen.findByRole('button', { name: /Stream state: Paused/ })).toBeInTheDocument()
     expect(within(serverCapabilities).getByText('Activity stream')).toBeInTheDocument()
   })
 
@@ -1759,19 +1755,49 @@ describe('rail pin control', () => {
 })
 
 describe('live updates switch, focus detail affordance and panel chrome', () => {
-  it('turns live updates off in the rail and writes live=0, then back on', async () => {
+  it('pauses and resumes the stream from the graph Connected button only', async () => {
+    const eventSource = installEventSourceMock()
     installFetchStub(shellRoutes(false, false, true))
     render(<App />)
     const user = userEvent.setup()
-    await user.click(screen.getByRole('button', { name: 'Turn off live updates' }))
-    expect(window.location.hash).toContain('live=0')
-    expect(screen.getByRole('button', { name: 'Turn on live updates' })).toHaveAttribute(
-      'aria-pressed',
-      'false',
-    )
-    await user.click(screen.getByRole('button', { name: 'Turn on live updates' }))
-    // On is the default: the parameter leaves the address.
+    await screen.findByRole('button', { name: /Memory 1/ })
+    await waitFor(() => expect(eventSource.instances.length).toBeGreaterThan(0))
+    const connected = eventSource.last()
+    if (!connected) throw new Error('Expected an activity stream to be opened')
+    await act(async () => {
+      connected.dispatch('open')
+    })
+    await user.click(screen.getByRole('button', { name: /Pause live stream/ }))
+    await waitFor(() => expect(connected.closed).toBe(true))
+    expect(screen.getByRole('button', { name: /Paused\. Resume live stream/ })).toBeInTheDocument()
+    // Client connection state only: no address parameter is written
+    // and nothing in the rail changes with it.
     expect(window.location.hash).not.toContain('live=')
+    await user.click(screen.getByRole('button', { name: /Resume live stream/ }))
+    await waitFor(() => expect(eventSource.instances.length).toBeGreaterThan(1))
+    expect(eventSource.last()?.closed).toBe(false)
+    expect(screen.queryByRole('button', { name: /live updates/i })).toBeNull()
+  })
+
+  it('carries the panel toggles as icon-only top-bar buttons with tooltips, and labels the obsolete combobox visibly', async () => {
+    installFetchStub(shellRoutes(false, false, true))
+    render(<App />)
+    await screen.findByRole('region', { name: 'Graph canvas' })
+    const streamToggle = screen.getByRole('button', { name: 'Toggle activity stream panel' })
+    const inViewToggle = screen.getByRole('button', { name: 'Toggle in this view panel' })
+    // Icon-only in the top bar: no visible text, an accessible name
+    // (asserted by the role query) and a tooltip for sighted users.
+    for (const toggle of [streamToggle, inViewToggle]) {
+      expect(toggle.textContent?.trim()).toBe('')
+      expect(toggle.getAttribute('title')).toBeTruthy()
+      expect(toggle.closest('section[aria-label="Graph canvas"]')).not.toBeNull()
+    }
+    expect(streamToggle).toHaveAttribute('aria-pressed')
+    expect(inViewToggle).toHaveAttribute('aria-pressed')
+    const obsoleteSelect = screen.getByLabelText('Graph obsolete filter') as HTMLSelectElement
+    const obsoleteLabel = obsoleteSelect.labels?.[0]
+    expect(obsoleteLabel?.textContent).toContain('Obsolete')
+    expect(obsoleteLabel?.className).not.toContain('sr-only')
   })
 
   it('never shows a reframing-paused notice for camera input during loading', async () => {
@@ -1824,6 +1850,58 @@ describe('live updates switch, focus detail affordance and panel chrome', () => 
     expect(await screen.findByRole('button', { name: /Loading camera memory/ })).toBeInTheDocument()
     expect(screen.queryByText(/Automatic reframing paused/)).toBeNull()
     expect(screen.queryByText(/you took the camera/)).toBeNull()
+  })
+
+  it('disables load-mode switching while a load is in progress, then allows it', async () => {
+    window.history.replaceState(null, '', '/#/graph?load=sequential')
+    installFetchStub([
+      {
+        match: '/api/v1/graph',
+        handler: async (request: StubRequest) => {
+          await new Promise((resolve) => setTimeout(resolve, 400))
+          const offset = Number(request.url.searchParams.get('offset') ?? 0)
+          return jsonResponse({
+            nodes: [
+              {
+                id: 'memory_101',
+                type: 'memory',
+                label: 'Mode switch memory',
+                data: { id: 101, importance: 5 },
+              },
+            ],
+            edges: [],
+            meta: {
+              memory_count: 1,
+              total_memory_count: 1,
+              offset,
+              limit: 100,
+              has_more: false,
+              entity_count: 0,
+              project_count: 0,
+              document_count: 0,
+              code_artifact_count: 0,
+              file_count: 0,
+              skill_count: 0,
+              plan_count: 0,
+              task_count: 0,
+              edge_count: 0,
+            },
+          })
+        },
+      },
+      ...shellRoutes(false, false, true),
+    ])
+    render(<App />)
+    const user = userEvent.setup()
+    const loadMode = await screen.findByLabelText('Load mode')
+    // While the sequential load runs the mode cannot be switched:
+    // the combobox is disabled rather than letting two loads race.
+    await waitFor(() => expect(loadMode).toBeDisabled())
+    expect(await screen.findByRole('button', { name: /Mode switch memory/ })).toBeInTheDocument()
+    await waitFor(() => expect(loadMode).not.toBeDisabled())
+    await user.selectOptions(loadMode, 'parallel')
+    await waitFor(() => expect(window.location.hash).toContain('load=parallel'))
+    expect(loadMode).toHaveValue('parallel')
   })
 
   it('shows the stream as paused while live updates are off', async () => {

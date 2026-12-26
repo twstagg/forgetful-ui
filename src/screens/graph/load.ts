@@ -186,6 +186,8 @@ interface InFlightOverviewLoad {
   promise: Promise<OverviewData>
   progress: Set<(progress: OverviewProgress) => void>
   partial: Set<(data: OverviewData) => void>
+  /** Aborts the detached walk; used when a different load mode supersedes it. */
+  controller: AbortController
 }
 
 const inFlightOverviewLoads = new Map<string, InFlightOverviewLoad>()
@@ -215,12 +217,33 @@ export function loadGraphOverview(
     if (options.onPartial) existing.partial.add(options.onPartial)
     return existing.promise
   }
+  // A load for a different mode (or parallel batch size) supersedes
+  // any in-flight walk for the same scope: cancel the old detached
+  // load instead of letting two modes race and interleave partial
+  // publishes. Identical concurrent loads still share one entry
+  // above; different scopes (project, budget, obsolete) keep theirs.
+  const keyParts = key.split('|')
+  for (const [otherKey, other] of [...inFlightOverviewLoads]) {
+    if (otherKey === key) continue
+    const otherParts = otherKey.split('|')
+    const sameScope =
+      otherParts[0] === keyParts[0] &&
+      otherParts[1] === keyParts[1] &&
+      otherParts[2] === keyParts[2] &&
+      otherParts[3] === keyParts[3] &&
+      otherParts[6] === keyParts[6]
+    if (sameScope) {
+      other.controller.abort()
+      inFlightOverviewLoads.delete(otherKey)
+    }
+  }
+  const detached = new AbortController()
   const entry: InFlightOverviewLoad = {
     promise: Promise.resolve(undefined as unknown as OverviewData),
     progress: new Set([onProgress]),
     partial: new Set(options.onPartial ? [options.onPartial] : []),
+    controller: detached,
   }
-  const detached = new AbortController()
   entry.promise = loadGraphOverviewOnce(
     nodeTypes,
     projectId,
