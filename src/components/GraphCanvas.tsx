@@ -183,6 +183,12 @@ export default function GraphCanvas({
   // time (sequential), in bursts (parallel) or in a single compact
   // response. A manual pan/zoom after the load cancels it.
   const loadSettleFitPendingRef = useRef(false)
+  // The one reheat allowed in the post-request settle window: while
+  // the settled fit is pending, commits must not snapshot-jump,
+  // widen or re-stimulate the simulation per batch. That repeated
+  // camera/simulation stimulation after the last request landed is
+  // the remaining loading wiggle.
+  const settleReheatedRef = useRef(false)
   // The camera target of the last during-load widen. Batches whose
   // widen would land (nearly) there do not restart a camera glide:
   // repeated 600ms tweens retriggered per batch are what read as
@@ -341,10 +347,18 @@ export default function GraphCanvas({
             return source !== null && target !== null ? [{ source, target }] : []
           })
           const computed = await computePositionsInWorker(layoutNodes, layoutLinks, 80)
-          if (loadingRef.current) {
-            // During load the sim is held (short cooldown), so
-            // arrivals can glide to their refined spots frame by
-            // frame instead of teleporting per batch.
+          if (
+            loadingRef.current ||
+            loadSettleFitPendingRef.current ||
+            glideTargetsRef.current.size > 0
+          ) {
+            // During load (and the settle window after the last
+            // request, until the settled fit lands and the queued
+            // refinements drain) arrivals glide to their refined
+            // spots frame by frame instead of teleporting per batch
+            // and then drifting under a fresh reheat. A direct
+            // landing after the fit would also bump a commit whose
+            // snapshot restore jumps the camera.
             for (const id of queued) {
               const stored = store.nodeById.get(id)
               const pos = computed.get(id)
@@ -536,6 +550,7 @@ export default function GraphCanvas({
               // wherever the last per-batch widen happened to stop.
               autoFitImmediate.current = false
               loadSettleFitPendingRef.current = true
+              settleReheatedRef.current = false
             }
             graph.zoomToFit(250, 72)
           }
@@ -546,6 +561,19 @@ export default function GraphCanvas({
       return
     }
     loadingFitDoneRef.current = false
+    if (loadSettleFitPendingRef.current) {
+      // Post-request settle window: arrivals glide (refine path
+      // above), the camera does not move, and the simulation is
+      // reheated exactly once so the layout settles before the
+      // one engine-stop fit frames it. No snapshot restore (that
+      // instant jump fought the widen/settle tweens), no widen
+      // restart, no per-commit reheat.
+      if (!settleReheatedRef.current && dataVersion > 0 && storeRef.current.nodes.length > 0) {
+        settleReheatedRef.current = true
+        graph.d3ReheatSimulation()
+      }
+      return
+    }
     if (
       autoFitPending.current &&
       autoFitImmediate.current &&
@@ -664,6 +692,7 @@ export default function GraphCanvas({
     cameraSnapshot.current = null
     loadingFitDoneRef.current = false
     loadSettleFitPendingRef.current = false
+    settleReheatedRef.current = false
     lastWidenTargetRef.current = null
     // Arm the one-time settled fit for the new view (overview return
     // included): onEngineStop fits once the new view's layout has
@@ -901,12 +930,14 @@ export default function GraphCanvas({
         userInteractedRef.current = true
         depthRefitPendingRef.current = false
         loadSettleFitPendingRef.current = false
+        settleReheatedRef.current = false
       }}
       onWheel={() => {
         if (loading) return
         userInteractedRef.current = true
         depthRefitPendingRef.current = false
         loadSettleFitPendingRef.current = false
+        settleReheatedRef.current = false
       }}
     >
       {size.width > 0 && size.height > 0 && canvasSupported && (
@@ -1006,6 +1037,8 @@ export default function GraphCanvas({
               earlyRefitPending.current = false
               depthRefitPendingRef.current = false
               loadSettleFitPendingRef.current = false
+              settleReheatedRef.current = false
+              lastWidenTargetRef.current = null
               // Glide to the settled fit unless it would clamp past
               // 1.5, which stays instant (the clamp reads zoom()).
               const bounds = graphBounds(storeRef.current.nodes)
