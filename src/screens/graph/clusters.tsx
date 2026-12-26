@@ -9,6 +9,8 @@ import {
   RefreshIcon,
   ResetIcon,
   SearchIcon,
+  SnowflakeIcon,
+  SpreadIcon,
   SunIcon,
   TimelineIcon,
 } from '../../components/Icons'
@@ -119,7 +121,7 @@ export function GraphControlCluster({
   return (
     <div data-budget-help-root className={`relative ${rootClassName}`}>
       <form
-        className="flex flex-nowrap items-center gap-2"
+        className="flex flex-nowrap items-center gap-1"
         onSubmit={(event) => {
           event.preventDefault()
           const raw = draft.trim()
@@ -137,7 +139,7 @@ export function GraphControlCluster({
             inputMode="numeric"
             autoComplete="off"
             spellCheck={false}
-            className="h-8 w-12 rounded border border-line-dark bg-surface-raised px-2 text-[12px] text-ink focus-visible:outline-2 focus-visible:outline-teal-300 min-[640px]:w-[3.25rem]"
+            className="h-8 w-12 rounded border border-line-dark bg-surface-raised px-2 text-[12px] text-ink focus-visible:outline-2 focus-visible:outline-teal-300 min-[640px]:w-12"
             value={draft}
             onChange={(event) => setDraft(event.target.value)}
             placeholder="Unlimited"
@@ -170,7 +172,7 @@ export function GraphControlCluster({
                 ? 'Loading — the obsolete filter applies when the load finishes'
                 : undefined
             }
-            className="h-8 [field-sizing:content] rounded border border-line-dark bg-surface-raised px-1 text-[12px] text-ink focus-visible:outline-2 focus-visible:outline-teal-300 disabled:opacity-60"
+            className="h-8 max-w-[6rem] [field-sizing:content] rounded border border-line-dark bg-surface-raised px-1 text-[12px] text-ink focus-visible:outline-2 focus-visible:outline-teal-300 disabled:opacity-60"
             value={graphObsolete ?? ''}
             onChange={(event) =>
               onGraphObsoleteChange(
@@ -558,6 +560,10 @@ export function BoardTopControls({
   inViewOpen = false,
   onToggleStreamPanel,
   onToggleInView,
+  layoutFrozen = false,
+  layoutSpread = false,
+  onToggleLayoutFreeze,
+  onToggleLayoutSpread,
 }: {
   isFocused: boolean
   focus: GraphFocus | null
@@ -593,6 +599,13 @@ export function BoardTopControls({
   inViewOpen?: boolean
   onToggleStreamPanel?: () => void
   onToggleInView?: () => void
+  // Canvas layout modes (see GraphCanvas): freeze pins every node;
+  // spread pulls projects into lobes. Pressed state is the visible
+  // indicator, plus a tinted face while active.
+  layoutFrozen?: boolean
+  layoutSpread?: boolean
+  onToggleLayoutFreeze?: () => void
+  onToggleLayoutSpread?: () => void
 }) {
   const rootRef = useRef<HTMLDivElement | null>(null)
   const leftGroupRef = useRef<HTMLDivElement | null>(null)
@@ -697,7 +710,7 @@ export function BoardTopControls({
                 href={graphRouteHref(route, { focuses, depth })}
                 aria-current={active ? 'page' : undefined}
                 aria-label={`Depth ${depth}`}
-                className={`rounded px-1.5 py-1 text-[11px] font-medium whitespace-nowrap focus-visible:outline-2 focus-visible:outline-teal-300 ${
+                className={`rounded px-0.5 py-1 text-[11px] font-medium whitespace-nowrap focus-visible:outline-2 focus-visible:outline-teal-300 ${
                   active
                     ? 'bg-teal-soft text-teal-ink'
                     : 'bg-surface-raised text-ink-soft shadow-sm hover:bg-surface hover:text-ink'
@@ -715,7 +728,7 @@ export function BoardTopControls({
   const returnPill = isFocused ? (
     <a
       href={overviewHref}
-      className="inline-flex items-center gap-1.5 rounded-full bg-surface-raised px-2.5 py-1 text-[11px] font-medium whitespace-nowrap text-ink-soft shadow-sm hover:text-ink focus-visible:outline-2 focus-visible:outline-teal-300"
+      className="inline-flex items-center gap-1.5 rounded-full bg-surface-raised px-2 py-1 text-[11px] font-medium whitespace-nowrap text-ink-soft shadow-sm hover:text-ink focus-visible:outline-2 focus-visible:outline-teal-300"
     >
       <ArrowLeftIcon className="h-3.5 w-3.5" />
       Return to graph
@@ -724,7 +737,7 @@ export function BoardTopControls({
   const focusDetailButton = focusDetailLabel ? (
     <button
       type="button"
-      className="inline-flex items-center gap-1.5 rounded-full bg-surface-raised px-2.5 py-1 text-[11px] font-medium whitespace-nowrap text-ink-soft shadow-sm hover:text-ink focus-visible:outline-2 focus-visible:outline-teal-300"
+      className="inline-flex items-center gap-1.5 rounded-full bg-surface-raised px-2 py-1 text-[11px] font-medium whitespace-nowrap text-ink-soft shadow-sm hover:text-ink focus-visible:outline-2 focus-visible:outline-teal-300"
       aria-label={focusDetailLabel}
       title={focusDetailLabel}
       onClick={onShowFocusDetail}
@@ -768,6 +781,36 @@ export function BoardTopControls({
       {focusDetailButton}
       {returnPill}
       {panelToggleButtons}
+      <button
+        type="button"
+        className={BOARD_ICON_BTN}
+        aria-pressed={layoutFrozen}
+        aria-label={layoutFrozen ? 'Resume layout' : 'Freeze layout'}
+        title={
+          layoutFrozen
+            ? 'Resume layout — let the simulation run'
+            : 'Freeze layout — hold every node in place'
+        }
+        style={layoutFrozen ? { backgroundColor: 'var(--color-teal-soft)' } : undefined}
+        onClick={onToggleLayoutFreeze}
+      >
+        <SnowflakeIcon className="h-3.5 w-3.5" />
+      </button>
+      <button
+        type="button"
+        className={BOARD_ICON_BTN}
+        aria-pressed={layoutSpread}
+        aria-label="Spread by project"
+        title={
+          layoutSpread
+            ? 'Unspread — back to the default arrangement'
+            : 'Spread by project — separate project lobes'
+        }
+        style={layoutSpread ? { backgroundColor: 'var(--color-teal-soft)' } : undefined}
+        onClick={onToggleLayoutSpread}
+      >
+        <SpreadIcon className="h-3.5 w-3.5" />
+      </button>
       <button
         type="button"
         className={BOARD_ICON_BTN}
@@ -832,9 +875,9 @@ export function BoardTopControls({
   return (
     <div
       ref={rootRef}
-      className="pointer-events-none absolute inset-x-0 top-0 z-20 flex flex-nowrap items-center gap-x-2 px-3 pt-2"
+      className="pointer-events-none absolute inset-x-0 top-0 z-20 flex flex-nowrap items-center gap-x-1 px-3 pt-2"
     >
-      <div ref={leftGroupRef} className="flex min-w-0 flex-nowrap items-center gap-x-2">
+      <div ref={leftGroupRef} className="flex min-w-0 flex-nowrap items-center gap-x-1.5">
         {titleCovered ? null : isFocused && focus !== null ? (
           <h2 className="min-w-0 max-w-[7rem] truncate text-[13px] font-semibold whitespace-nowrap text-ink min-[640px]:max-w-[9rem] min-[768px]:max-w-56">
             Graph around {nodeFocusLabel(focus.type, focus.id)}
@@ -857,7 +900,7 @@ export function BoardTopControls({
             batchSize={route.batchSize}
             onLoadModeChange={onLoadModeChange}
             onBatchSizeChange={onBatchSizeChange}
-            rootClassName="pointer-events-auto flex min-w-0 flex-nowrap items-center gap-x-2"
+            rootClassName="pointer-events-auto flex min-w-0 flex-nowrap items-center gap-x-1"
             afterBudget={depthInline ? depthNav : undefined}
             graphObsolete={route.graphObsolete}
             onGraphObsoleteChange={(value) =>
@@ -945,7 +988,7 @@ export function BoardTopControls({
                           aria-current={active ? 'page' : undefined}
                           aria-label={`Depth ${depth}`}
                           onClick={() => setMenuOpen(false)}
-                          className={`rounded px-1.5 py-1 text-[11px] font-medium whitespace-nowrap focus-visible:outline-2 focus-visible:outline-teal-300 ${
+                          className={`rounded px-0.5 py-1 text-[11px] font-medium whitespace-nowrap focus-visible:outline-2 focus-visible:outline-teal-300 ${
                             active
                               ? 'bg-teal-soft text-teal-ink'
                               : 'bg-surface-raised text-ink-soft shadow-sm hover:bg-surface hover:text-ink'
@@ -971,7 +1014,7 @@ export function BoardTopControls({
                           ? 'Loading — the obsolete filter applies when the load finishes'
                           : undefined
                       }
-                      className="h-8 [field-sizing:content] rounded border border-line-dark bg-surface-raised px-1 text-[12px] text-ink focus-visible:outline-2 focus-visible:outline-teal-300 disabled:opacity-60"
+                      className="h-8 max-w-[6rem] [field-sizing:content] rounded border border-line-dark bg-surface-raised px-1 text-[12px] text-ink focus-visible:outline-2 focus-visible:outline-teal-300 disabled:opacity-60"
                       value={route.graphObsolete ?? ''}
                       onChange={(event) =>
                         navigate(
@@ -1129,6 +1172,31 @@ export function BoardTopControls({
                   }}
                 >
                   <FrameIcon className="h-3.5 w-3.5" /> Re-frame graph
+                </button>
+                <button
+                  type="button"
+                  className={menuItemClass}
+                  aria-pressed={layoutFrozen}
+                  aria-label={layoutFrozen ? 'Resume layout' : 'Freeze layout'}
+                  onClick={() => {
+                    onToggleLayoutFreeze?.()
+                    setMenuOpen(false)
+                  }}
+                >
+                  <SnowflakeIcon className="h-3.5 w-3.5" />
+                  {layoutFrozen ? 'Resume layout' : 'Freeze layout'}
+                </button>
+                <button
+                  type="button"
+                  className={menuItemClass}
+                  aria-pressed={layoutSpread}
+                  aria-label="Spread by project"
+                  onClick={() => {
+                    onToggleLayoutSpread?.()
+                    setMenuOpen(false)
+                  }}
+                >
+                  <SpreadIcon className="h-3.5 w-3.5" /> Spread by project
                 </button>
                 <button
                   type="button"

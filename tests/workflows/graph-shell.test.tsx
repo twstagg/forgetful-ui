@@ -1831,7 +1831,10 @@ describe('live updates switch, focus detail affordance and panel chrome', () => 
     // Comboboxes size to their widest option instead of a fixed width.
     for (const select of [obsoleteSelect, loadSelect]) {
       expect(select.className).toContain('field-sizing')
-      expect(select.className).not.toMatch(/w-\[/)
+      // No fixed width class (a max-width cap with field-sizing
+      // still sizes to the widest option, as the browser test
+      // measures; a standalone w-[...] would fix it).
+      expect(select.className).not.toMatch(/(^|\s)w-\[/)
     }
   })
 
