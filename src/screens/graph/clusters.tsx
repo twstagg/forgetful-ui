@@ -36,7 +36,6 @@ import type {
 } from '../../router'
 import { GRAPH_BUDGET_MAX, GRAPH_BUDGET_MIN, navigate, pushNavigate } from '../../router'
 import type { useFocusedGraph } from './data'
-import type { GraphLayoutState } from './state'
 import { formatGraphCount, graphRouteHref, OPTIONAL_GRAPH_TYPES } from './state'
 
 export function GraphControlCluster({
@@ -56,6 +55,7 @@ export function GraphControlCluster({
   crossLabelVisible = true,
   graphObsolete = null,
   onGraphObsoleteChange,
+  loadModeDisabled = false,
 }: {
   mode: 'overview' | 'focused'
   budget: GraphNodeBudget | null
@@ -73,6 +73,8 @@ export function GraphControlCluster({
   crossLabelVisible?: boolean
   graphObsolete?: GraphObsoleteFilter | null
   onGraphObsoleteChange?: (value: GraphObsoleteFilter | null) => void
+  /** While a load is in progress the mode cannot be switched: the caller cancels nothing because the old load owns the graph until it lands or errors. */
+  loadModeDisabled?: boolean
 }) {
   const helpId = useId()
   const warningId = useId()
@@ -123,7 +125,7 @@ export function GraphControlCluster({
             inputMode="numeric"
             autoComplete="off"
             spellCheck={false}
-            className="h-8 w-12 rounded border border-line-dark bg-transparent px-2 text-[12px] text-ink focus-visible:outline-2 focus-visible:outline-teal-300 min-[640px]:w-16"
+            className="h-8 w-12 rounded border border-line-dark bg-surface-raised px-2 text-[12px] text-ink focus-visible:outline-2 focus-visible:outline-teal-300 min-[640px]:w-14"
             value={draft}
             onChange={(event) => setDraft(event.target.value)}
             placeholder={mode === 'focused' ? '100' : 'All'}
@@ -174,14 +176,14 @@ export function GraphControlCluster({
         )}
       </label>
       {onGraphObsoleteChange && (
-        <span className="inline-flex flex-none items-center">
-          <label htmlFor={obsoleteId} className="sr-only">
+        <span className="inline-flex flex-none items-center gap-1.5">
+          <label htmlFor={obsoleteId} className="text-[11px] whitespace-nowrap text-ink-soft">
             Obsolete
           </label>
           <select
             id={obsoleteId}
             aria-label="Graph obsolete filter"
-            className="h-8 w-[8.75rem] rounded border border-line-dark bg-transparent px-1 text-[12px] text-ink focus-visible:outline-2 focus-visible:outline-teal-300"
+            className="h-8 w-[6.75rem] rounded border border-line-dark bg-surface-raised px-1 text-[12px] text-ink focus-visible:outline-2 focus-visible:outline-teal-300"
             value={graphObsolete ?? ''}
             onChange={(event) =>
               onGraphObsoleteChange(
@@ -203,7 +205,13 @@ export function GraphControlCluster({
           <select
             id={loadModeId}
             aria-label="Load mode"
-            className="h-8 rounded border border-line-dark bg-transparent px-1 text-[12px] text-ink focus-visible:outline-2 focus-visible:outline-teal-300"
+            disabled={loadModeDisabled}
+            title={
+              loadModeDisabled
+                ? 'Loading — mode switching available when the load finishes'
+                : undefined
+            }
+            className="h-8 rounded border border-line-dark bg-surface-raised px-1 text-[12px] text-ink focus-visible:outline-2 focus-visible:outline-teal-300 disabled:opacity-60"
             value={loadMode ?? 'compact'}
             onChange={(event) => onLoadModeChange(event.target.value as GraphLoadMode)}
           >
@@ -220,8 +228,9 @@ export function GraphControlCluster({
                 inputMode="numeric"
                 autoComplete="off"
                 spellCheck={false}
-                className="h-8 w-12 rounded border border-line-dark bg-transparent px-2 text-[12px] text-ink focus-visible:outline-2 focus-visible:outline-teal-300"
+                className="h-8 w-12 rounded border border-line-dark bg-surface-raised px-2 text-[12px] text-ink focus-visible:outline-2 focus-visible:outline-teal-300"
                 defaultValue={batchSize ?? 6}
+                disabled={loadModeDisabled}
                 aria-label="Parallel batch size"
                 onBlur={(event) => {
                   const parsed = Number(event.target.value)
@@ -491,13 +500,15 @@ export function GraphNodeTypeFilter({
   )
 }
 
+// Top-bar controls carry opaque backgrounds: they paint over the
+// live canvas, and a transparent control lets graph ink show
+// through its face and read as part of the control.
 const BOARD_ICON_BTN =
-  'inline-flex items-center justify-center rounded px-2 py-1 text-ink-soft hover:text-ink hover:bg-surface-raised/60 focus-visible:outline-2 focus-visible:outline-teal-300'
+  'inline-flex items-center justify-center rounded bg-surface-raised px-1.5 py-1 text-ink-soft shadow-sm hover:text-ink hover:bg-surface focus-visible:outline-2 focus-visible:outline-teal-300'
 
-// Text variant of the board buttons: transparent at rest (the graph
-// shows through the strip), affordance only on hover/focus.
+// Text variant of the board buttons, opaque at rest for the same reason.
 const BOARD_TEXT_BTN =
-  'rounded px-2 py-1 text-[11px] font-medium text-ink-soft hover:text-ink hover:bg-surface-raised/60 focus-visible:outline-2 focus-visible:outline-teal-300'
+  'rounded bg-surface-raised px-2 py-1 text-[11px] font-medium text-ink-soft shadow-sm hover:text-ink hover:bg-surface focus-visible:outline-2 focus-visible:outline-teal-300'
 
 /**
  * The board's own controls, painted flat on the graph surface along
@@ -532,6 +543,11 @@ export function BoardTopControls({
   focusDetailLabel,
   onShowFocusDetail,
   titleCovered = false,
+  loadModeDisabled = false,
+  streamOpen = false,
+  inViewOpen = false,
+  onToggleStreamPanel,
+  onToggleInView,
 }: {
   isFocused: boolean
   focus: GraphFocus | null
@@ -555,6 +571,16 @@ export function BoardTopControls({
   // title would paint over its heading, so it steps aside while
   // the right-hand controls stay reachable.
   titleCovered?: boolean
+  // While a load is in progress, load-mode switching is disabled
+  // (see GraphControlCluster.loadModeDisabled).
+  loadModeDisabled?: boolean
+  // Panel toggles ride in the top bar as icon-only buttons in both
+  // the inline and collapsed layouts, so their state is always
+  // visible and reachable without opening the More menu.
+  streamOpen?: boolean
+  inViewOpen?: boolean
+  onToggleStreamPanel?: () => void
+  onToggleInView?: () => void
 }) {
   const rootRef = useRef<HTMLDivElement | null>(null)
   const leftGroupRef = useRef<HTMLDivElement | null>(null)
@@ -661,8 +687,8 @@ export function BoardTopControls({
                 aria-label={`Depth ${depth}`}
                 className={`rounded px-2 py-1 text-[11px] font-medium whitespace-nowrap focus-visible:outline-2 focus-visible:outline-teal-300 ${
                   active
-                    ? 'bg-teal/25 text-teal-ink'
-                    : 'text-ink-soft hover:bg-surface-raised/60 hover:text-ink'
+                    ? 'bg-teal-soft text-teal-ink'
+                    : 'bg-surface-raised text-ink-soft shadow-sm hover:bg-surface hover:text-ink'
                 }`}
               >
                 {depth}
@@ -694,10 +720,42 @@ export function BoardTopControls({
       {focusDetailLabel}
     </button>
   ) : null
+  // Panel toggles as icon-only top-bar buttons (accessible name,
+  // tooltip, pressed state; no visible text), matching the other
+  // top-right icon controls. Rendered in both the inline row and
+  // beside the More button when collapsed, so they stay reachable
+  // at every width without opening the menu.
+  const panelToggleButtons = (
+    <>
+      <button
+        id="toggle-stream-panel"
+        type="button"
+        className={BOARD_ICON_BTN}
+        aria-pressed={streamOpen}
+        aria-label="Toggle activity stream panel"
+        title="Activity stream"
+        onClick={onToggleStreamPanel}
+      >
+        <TimelineIcon className="h-3.5 w-3.5" />
+      </button>
+      <button
+        id="toggle-inview-panel"
+        type="button"
+        className={BOARD_ICON_BTN}
+        aria-pressed={inViewOpen}
+        aria-label="Toggle in this view panel"
+        title="In this view"
+        onClick={onToggleInView}
+      >
+        <ListIcon className="h-3.5 w-3.5" />
+      </button>
+    </>
+  )
   const inlineActions = (
     <>
       {focusDetailButton}
       {returnPill}
+      {panelToggleButtons}
       <button
         type="button"
         className={BOARD_ICON_BTN}
@@ -762,9 +820,9 @@ export function BoardTopControls({
   return (
     <div
       ref={rootRef}
-      className="pointer-events-none absolute inset-x-0 top-0 z-20 flex flex-nowrap items-center gap-x-3 px-3 pt-2"
+      className="pointer-events-none absolute inset-x-0 top-0 z-20 flex flex-nowrap items-center gap-x-2 px-3 pt-2"
     >
-      <div ref={leftGroupRef} className="flex min-w-0 flex-nowrap items-center gap-x-3">
+      <div ref={leftGroupRef} className="flex min-w-0 flex-nowrap items-center gap-x-2">
         {titleCovered ? null : isFocused && focus !== null ? (
           <h2 className="min-w-0 max-w-[7rem] truncate text-[13px] font-semibold whitespace-nowrap text-ink min-[640px]:max-w-[9rem] min-[768px]:max-w-56">
             Graph around {nodeFocusLabel(focus.type, focus.id)}
@@ -786,12 +844,13 @@ export function BoardTopControls({
             batchSize={route.batchSize}
             onLoadModeChange={onLoadModeChange}
             onBatchSizeChange={onBatchSizeChange}
-            rootClassName="pointer-events-auto flex min-w-0 flex-nowrap items-center gap-x-3"
+            rootClassName="pointer-events-auto flex min-w-0 flex-nowrap items-center gap-x-2"
             afterBudget={depthInline ? depthNav : undefined}
             graphObsolete={route.graphObsolete}
             onGraphObsoleteChange={(value) =>
               navigate(graphRouteHref(route, { graphObsolete: value }))
             }
+            loadModeDisabled={loadModeDisabled}
           />
         )}
       </div>
@@ -800,6 +859,7 @@ export function BoardTopControls({
           inlineActions
         ) : (
           <>
+            {panelToggleButtons}
             <button
               type="button"
               ref={menuButtonRef}
@@ -836,7 +896,7 @@ export function BoardTopControls({
                   <label className="flex items-center gap-1.5 text-[10px] font-medium uppercase tracking-[0.1em] text-ink-soft">
                     Budget
                     <input
-                      className="h-7 w-14 rounded border border-line-dark bg-transparent px-2 text-[12px] text-ink focus-visible:outline-2 focus-visible:outline-teal-300"
+                      className="h-7 w-14 rounded border border-line-dark bg-surface-raised px-2 text-[12px] text-ink focus-visible:outline-2 focus-visible:outline-teal-300"
                       value={menuBudgetDraft}
                       onChange={(event) => setMenuBudgetDraft(event.target.value)}
                       placeholder={isFocused ? '100' : 'All'}
@@ -888,8 +948,8 @@ export function BoardTopControls({
                           onClick={() => setMenuOpen(false)}
                           className={`rounded px-2 py-1 text-[11px] font-medium whitespace-nowrap focus-visible:outline-2 focus-visible:outline-teal-300 ${
                             active
-                              ? 'bg-teal/25 text-teal-ink'
-                              : 'text-ink-soft hover:bg-surface-raised/60 hover:text-ink'
+                              ? 'bg-teal-soft text-teal-ink'
+                              : 'bg-surface-raised text-ink-soft shadow-sm hover:bg-surface hover:text-ink'
                           }`}
                         >
                           {depth}
@@ -916,13 +976,13 @@ export function BoardTopControls({
                     </span>
                   </label>
                   <div className="mt-1.5 flex items-center gap-1.5 text-[11px] whitespace-nowrap text-ink-soft">
-                    <label htmlFor="menu-graph-obsolete" className="sr-only">
+                    <label htmlFor="menu-graph-obsolete" className="whitespace-nowrap">
                       Obsolete
                     </label>
                     <select
                       id="menu-graph-obsolete"
                       aria-label="Graph obsolete filter"
-                      className="h-8 w-[8.75rem] rounded border border-line-dark bg-transparent px-1 text-[12px] text-ink focus-visible:outline-2 focus-visible:outline-teal-300"
+                      className="h-8 w-[6.75rem] rounded border border-line-dark bg-surface-raised px-1 text-[12px] text-ink focus-visible:outline-2 focus-visible:outline-teal-300"
                       value={route.graphObsolete ?? ''}
                       onChange={(event) =>
                         navigate(
@@ -946,7 +1006,13 @@ export function BoardTopControls({
                       <select
                         id="menu-load-mode"
                         aria-label="Load mode"
-                        className="h-8 rounded border border-line-dark bg-transparent px-1 text-[12px] text-ink focus-visible:outline-2 focus-visible:outline-teal-300"
+                        disabled={loadModeDisabled}
+                        title={
+                          loadModeDisabled
+                            ? 'Loading — mode switching available when the load finishes'
+                            : undefined
+                        }
+                        className="h-8 rounded border border-line-dark bg-surface-raised px-1 text-[12px] text-ink focus-visible:outline-2 focus-visible:outline-teal-300 disabled:opacity-60"
                         value={route.loadMode}
                         onChange={(event) => onLoadModeChange(event.target.value as GraphLoadMode)}
                       >
@@ -963,8 +1029,9 @@ export function BoardTopControls({
                             inputMode="numeric"
                             autoComplete="off"
                             spellCheck={false}
-                            className="h-8 w-12 rounded border border-line-dark bg-transparent px-2 text-[12px] text-ink focus-visible:outline-2 focus-visible:outline-teal-300"
+                            className="h-8 w-12 rounded border border-line-dark bg-surface-raised px-2 text-[12px] text-ink focus-visible:outline-2 focus-visible:outline-teal-300"
                             defaultValue={route.batchSize}
+                            disabled={loadModeDisabled}
                             aria-label="Parallel batch size"
                             onBlur={(event) => {
                               const parsed = Number(event.target.value)
@@ -1097,36 +1164,23 @@ export function BoardTopControls({
 }
 
 /**
- * Connection state and the In-this-view toggle, stacked at the
- * board's bottom-right corner ON the canvas: Connected first
- * (above), In this view second (below it).
+ * Connection state at the board's bottom-right corner ON the
+ * canvas. This Connected/Paused/Error button is the client
+ * connection control (pause, resume, reconnect); the panel
+ * toggles live in the top bar as icon-only controls.
  */
 export function BoardBottomControls({
-  layout,
-  setLayout,
-  sheetLayout,
   mirrored = false,
   connection,
-  streamOpen,
   streamStatus,
   streamPaused,
   onToggleStream,
-  onToggleStreamPanel,
-  inViewOpen,
-  onToggleInView,
 }: {
-  layout: GraphLayoutState
-  setLayout: React.Dispatch<React.SetStateAction<GraphLayoutState>>
-  sheetLayout: boolean
   mirrored?: boolean
   connection: ConnectionState
-  streamOpen: boolean
   streamStatus: ActivityStreamStatus | null
   streamPaused: boolean
   onToggleStream: () => void
-  onToggleStreamPanel: () => void
-  inViewOpen?: boolean
-  onToggleInView?: () => void
 }) {
   return (
     <div
@@ -1138,36 +1192,6 @@ export function BoardBottomControls({
         streamStatus={streamStatus}
         streamPaused={streamPaused}
       />
-      <button
-        id="toggle-stream-panel"
-        type="button"
-        aria-pressed={streamOpen}
-        aria-label="Toggle activity stream panel"
-        className="inline-flex items-center gap-1.5 rounded-full bg-surface-raised px-2.5 py-1 text-[11px] font-medium text-ink-soft shadow-sm hover:text-ink focus-visible:outline-2 focus-visible:outline-teal-300"
-        onClick={onToggleStreamPanel}
-      >
-        <TimelineIcon className="h-3.5 w-3.5" />
-        Activity stream
-      </button>
-      <button
-        id="toggle-inview-panel"
-        type="button"
-        aria-pressed={layout.inViewOpen}
-        aria-label="Toggle in this view panel"
-        className="inline-flex items-center gap-1.5 rounded-full bg-surface-raised px-2.5 py-1 text-[11px] font-medium text-ink-soft shadow-sm hover:text-ink focus-visible:outline-2 focus-visible:outline-teal-300"
-        onClick={
-          onToggleInView ??
-          (() =>
-            setLayout((current) => ({
-              ...current,
-              inViewOpen: !current.inViewOpen,
-              ...(sheetLayout && !current.inViewOpen ? { leftOpen: false } : {}),
-            })))
-        }
-      >
-        <ListIcon className="h-3.5 w-3.5" />
-        In this view
-      </button>
     </div>
   )
 }
