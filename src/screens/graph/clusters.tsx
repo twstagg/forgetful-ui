@@ -93,6 +93,13 @@ export function HoverTooltipText({ text, className = '' }: { text: string; class
     </span>
   )
 }
+/**
+ * Shared top-bar text-label style (the Budget and Depth labels):
+ * small, medium, uppercase, tracked. Standalone labels (Obsolete,
+ * Load) use it so every top-bar label reads the same way.
+ */
+const BAR_LABEL_CLASS =
+  'text-[10px] font-medium whitespace-nowrap uppercase tracking-[0.1em] text-ink-soft'
 
 /**
  * The board title. It carries no fixed width cap: it takes its full
@@ -132,7 +139,7 @@ export function GraphControlCluster({
   crossLabelVisible = true,
   graphObsolete = null,
   onGraphObsoleteChange,
-  loadModeDisabled = false,
+  loadLocked = false,
 }: {
   mode: 'overview' | 'focused'
   budget: GraphNodeBudget | null
@@ -150,8 +157,14 @@ export function GraphControlCluster({
   crossLabelVisible?: boolean
   graphObsolete?: GraphObsoleteFilter | null
   onGraphObsoleteChange?: (value: GraphObsoleteFilter | null) => void
-  /** While a load is in progress the mode cannot be switched: the caller cancels nothing because the old load owns the graph until it lands or errors. */
-  loadModeDisabled?: boolean
+  /**
+   * While a graph load is in progress the load-defining controls
+   * lock (mode, batch, cross-page, obsolete): the caller cancels
+   * nothing because the active load owns the graph until it lands
+   * or errors. Address-driven changes mid-load are still handled
+   * by cancelling the previous mode's walk in the loader.
+   */
+  loadLocked?: boolean
 }) {
   const helpId = useId()
   const warningId = useId()
@@ -202,7 +215,7 @@ export function GraphControlCluster({
             inputMode="numeric"
             autoComplete="off"
             spellCheck={false}
-            className="h-8 w-12 rounded border border-line-dark bg-surface-raised px-2 text-[12px] text-ink focus-visible:outline-2 focus-visible:outline-teal-300 min-[640px]:w-14"
+            className="h-8 w-12 rounded border border-line-dark bg-surface-raised px-2 text-[12px] text-ink focus-visible:outline-2 focus-visible:outline-teal-300 min-[640px]:w-[3.25rem]"
             value={draft}
             onChange={(event) => setDraft(event.target.value)}
             placeholder={mode === 'focused' ? '100' : 'All'}
@@ -239,28 +252,34 @@ export function GraphControlCluster({
       >
         <input
           type="checkbox"
-          className="accent-teal"
+          className="accent-teal disabled:opacity-60"
           checked={compactTransport ? true : crossPageEdges}
-          disabled={compactTransport}
+          disabled={compactTransport || loadLocked}
           onChange={(event) => onCrossPageEdgesChange(event.target.checked)}
           aria-label="Cross-page links"
           aria-describedby={!crossPageEdges && !compactTransport ? crossOffId : undefined}
         />
         {crossLabelVisible && (
-          <span className="rounded-full border border-line-dark bg-surface-raised px-2 py-0.5">
+          <span className="rounded-full border border-line-dark bg-surface-raised px-1.5 py-0.5">
             Cross-page{compactTransport && ' (included)'}
           </span>
         )}
       </label>
       {onGraphObsoleteChange && (
         <span className="inline-flex flex-none items-center gap-1.5">
-          <label htmlFor={obsoleteId} className="text-[11px] whitespace-nowrap text-ink-soft">
+          <label htmlFor={obsoleteId} className={BAR_LABEL_CLASS}>
             Obsolete
           </label>
           <select
             id={obsoleteId}
             aria-label="Graph obsolete filter"
-            className="h-8 w-[6.75rem] rounded border border-line-dark bg-surface-raised px-1 text-[12px] text-ink focus-visible:outline-2 focus-visible:outline-teal-300"
+            disabled={loadLocked}
+            title={
+              loadLocked
+                ? 'Loading — the obsolete filter applies when the load finishes'
+                : undefined
+            }
+            className="h-8 w-[5.75rem] rounded border border-line-dark bg-surface-raised px-1 text-[12px] text-ink focus-visible:outline-2 focus-visible:outline-teal-300 disabled:opacity-60"
             value={graphObsolete ?? ''}
             onChange={(event) =>
               onGraphObsoleteChange(
@@ -278,15 +297,15 @@ export function GraphControlCluster({
       )}
       {mode === 'overview' && onLoadModeChange && (
         <span className="inline-flex flex-none items-center gap-1.5 text-[11px] whitespace-nowrap text-ink-soft">
-          <label htmlFor={loadModeId}>Load</label>
+          <label htmlFor={loadModeId} className={BAR_LABEL_CLASS}>
+            Load
+          </label>
           <select
             id={loadModeId}
             aria-label="Load mode"
-            disabled={loadModeDisabled}
+            disabled={loadLocked}
             title={
-              loadModeDisabled
-                ? 'Loading — mode switching available when the load finishes'
-                : undefined
+              loadLocked ? 'Loading — mode switching available when the load finishes' : undefined
             }
             className="h-8 rounded border border-line-dark bg-surface-raised px-1 text-[12px] text-ink focus-visible:outline-2 focus-visible:outline-teal-300 disabled:opacity-60"
             value={loadMode ?? 'compact'}
@@ -307,7 +326,7 @@ export function GraphControlCluster({
                 spellCheck={false}
                 className="h-8 w-12 rounded border border-line-dark bg-surface-raised px-2 text-[12px] text-ink focus-visible:outline-2 focus-visible:outline-teal-300"
                 defaultValue={batchSize ?? 6}
-                disabled={loadModeDisabled}
+                disabled={loadLocked}
                 aria-label="Parallel batch size"
                 onBlur={(event) => {
                   const parsed = Number(event.target.value)
@@ -581,7 +600,7 @@ export function GraphNodeTypeFilter({
 // live canvas, and a transparent control lets graph ink show
 // through its face and read as part of the control.
 const BOARD_ICON_BTN =
-  'inline-flex items-center justify-center rounded bg-surface-raised px-1.5 py-1 text-ink-soft shadow-sm hover:text-ink hover:bg-surface focus-visible:outline-2 focus-visible:outline-teal-300'
+  'inline-flex items-center justify-center rounded bg-surface-raised px-2 py-1 text-ink-soft shadow-sm hover:text-ink hover:bg-surface focus-visible:outline-2 focus-visible:outline-teal-300'
 
 // Text variant of the board buttons, opaque at rest for the same reason.
 const BOARD_TEXT_BTN =
@@ -620,7 +639,7 @@ export function BoardTopControls({
   focusDetailLabel,
   onShowFocusDetail,
   titleCovered = false,
-  loadModeDisabled = false,
+  loadLocked = false,
   streamOpen = false,
   inViewOpen = false,
   onToggleStreamPanel,
@@ -649,8 +668,8 @@ export function BoardTopControls({
   // the right-hand controls stay reachable.
   titleCovered?: boolean
   // While a load is in progress, load-mode switching is disabled
-  // (see GraphControlCluster.loadModeDisabled).
-  loadModeDisabled?: boolean
+  // (see GraphControlCluster.loadLocked).
+  loadLocked?: boolean
   // Panel toggles ride in the top bar as icon-only buttons in both
   // the inline and collapsed layouts, so their state is always
   // visible and reachable without opening the More menu.
@@ -763,7 +782,7 @@ export function BoardTopControls({
                 href={graphRouteHref(route, { focus, depth })}
                 aria-current={active ? 'page' : undefined}
                 aria-label={`Depth ${depth}`}
-                className={`rounded px-2 py-1 text-[11px] font-medium whitespace-nowrap focus-visible:outline-2 focus-visible:outline-teal-300 ${
+                className={`rounded px-1.5 py-1 text-[11px] font-medium whitespace-nowrap focus-visible:outline-2 focus-visible:outline-teal-300 ${
                   active
                     ? 'bg-teal-soft text-teal-ink'
                     : 'bg-surface-raised text-ink-soft shadow-sm hover:bg-surface hover:text-ink'
@@ -932,7 +951,7 @@ export function BoardTopControls({
             onGraphObsoleteChange={(value) =>
               navigate(graphRouteHref(route, { graphObsolete: value }))
             }
-            loadModeDisabled={loadModeDisabled}
+            loadLocked={loadLocked}
           />
         )}
       </div>
@@ -1031,7 +1050,7 @@ export function BoardTopControls({
                           aria-current={active ? 'page' : undefined}
                           aria-label={`Depth ${depth}`}
                           onClick={() => setMenuOpen(false)}
-                          className={`rounded px-2 py-1 text-[11px] font-medium whitespace-nowrap focus-visible:outline-2 focus-visible:outline-teal-300 ${
+                          className={`rounded px-1.5 py-1 text-[11px] font-medium whitespace-nowrap focus-visible:outline-2 focus-visible:outline-teal-300 ${
                             active
                               ? 'bg-teal-soft text-teal-ink'
                               : 'bg-surface-raised text-ink-soft shadow-sm hover:bg-surface hover:text-ink'
@@ -1050,24 +1069,30 @@ export function BoardTopControls({
                   >
                     <input
                       type="checkbox"
-                      className="accent-teal"
+                      className="accent-teal disabled:opacity-60"
                       checked={route.loadMode === 'compact' ? true : route.crossPageEdges}
-                      disabled={route.loadMode === 'compact'}
+                      disabled={route.loadMode === 'compact' || loadLocked}
                       onChange={(event) => onCrossPageEdgesChange(event.target.checked)}
                       aria-label="Cross-page links"
                     />
-                    <span className="rounded-full border border-line-dark bg-surface-raised px-2 py-0.5">
+                    <span className="rounded-full border border-line-dark bg-surface-raised px-1.5 py-0.5">
                       Cross-page{route.loadMode === 'compact' && ' (included)'}
                     </span>
                   </label>
                   <div className="mt-1.5 flex items-center gap-1.5 text-[11px] whitespace-nowrap text-ink-soft">
-                    <label htmlFor="menu-graph-obsolete" className="whitespace-nowrap">
+                    <label htmlFor="menu-graph-obsolete" className={BAR_LABEL_CLASS}>
                       Obsolete
                     </label>
                     <select
                       id="menu-graph-obsolete"
                       aria-label="Graph obsolete filter"
-                      className="h-8 w-[6.75rem] rounded border border-line-dark bg-surface-raised px-1 text-[12px] text-ink focus-visible:outline-2 focus-visible:outline-teal-300"
+                      disabled={loadLocked}
+                      title={
+                        loadLocked
+                          ? 'Loading — the obsolete filter applies when the load finishes'
+                          : undefined
+                      }
+                      className="h-8 w-[5.75rem] rounded border border-line-dark bg-surface-raised px-1 text-[12px] text-ink focus-visible:outline-2 focus-visible:outline-teal-300 disabled:opacity-60"
                       value={route.graphObsolete ?? ''}
                       onChange={(event) =>
                         navigate(
@@ -1087,13 +1112,15 @@ export function BoardTopControls({
                   </div>
                   {!isFocused && onLoadModeChange && (
                     <div className="mt-1.5 flex items-center gap-1.5 text-[11px] whitespace-nowrap text-ink-soft">
-                      <label htmlFor="menu-load-mode">Load</label>
+                      <label htmlFor="menu-load-mode" className={BAR_LABEL_CLASS}>
+                        Load
+                      </label>
                       <select
                         id="menu-load-mode"
                         aria-label="Load mode"
-                        disabled={loadModeDisabled}
+                        disabled={loadLocked}
                         title={
-                          loadModeDisabled
+                          loadLocked
                             ? 'Loading — mode switching available when the load finishes'
                             : undefined
                         }
@@ -1116,7 +1143,7 @@ export function BoardTopControls({
                             spellCheck={false}
                             className="h-8 w-12 rounded border border-line-dark bg-surface-raised px-2 text-[12px] text-ink focus-visible:outline-2 focus-visible:outline-teal-300"
                             defaultValue={route.batchSize}
-                            disabled={loadModeDisabled}
+                            disabled={loadLocked}
                             aria-label="Parallel batch size"
                             onBlur={(event) => {
                               const parsed = Number(event.target.value)

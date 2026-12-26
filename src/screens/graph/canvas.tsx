@@ -818,6 +818,7 @@ export function GraphBoardSection({
               theme={theme}
               onToggleTheme={onToggleTheme}
               loadModeDisabled={graphLoading}
+              loadLocked={graphLoading}
               nodeTotal={
                 isFocused
                   ? fg.graphState.status === 'ready'
