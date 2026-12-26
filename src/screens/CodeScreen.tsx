@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { getCodeArtifact, listCodeArtifacts } from '../api/client'
+import { BrowserControlsBar } from '../components/BrowserControlsBar'
 import { CodeCreateForm, CodeDelete, CodeEditor } from '../components/CodeWrite'
 import { DetailField } from '../components/DetailField'
 import { EmptyPanel, ErrorPanel } from '../components/Feedback'
@@ -179,11 +180,6 @@ export default function CodeScreen({
     <ResourceLayout
       listOnly={listOnly}
       listTitle="Code artifacts"
-      listSummary={
-        list.state.status === 'ready' ? (
-          <span className="text-[10px] text-muted">{list.state.data.total} total</span>
-        ) : null
-      }
       detailTitle="Code detail"
       selectedId={route.artifactId}
       backHref={codeHref({
@@ -214,56 +210,76 @@ export default function CodeScreen({
               )}
             </div>
           )}
-          <div className="flex flex-wrap items-center gap-2 border-b border-line px-3 py-2.5">
-            <ProjectSelect
-              value={route.projectId}
-              onChange={(projectId) => update({ projectId })}
-            />
-            <form
-              className="flex min-w-0 items-center gap-1.5"
-              onSubmit={(event) => {
-                event.preventDefault()
-                update({ language: languageInput.trim() || null })
-              }}
-            >
-              <label htmlFor="code-language-filter" className="sr-only">
-                Language filter
-              </label>
-              <input
-                id="code-language-filter"
-                aria-label="Language filter"
-                value={languageInput}
-                onChange={(event) => setLanguageInput(event.target.value)}
-                placeholder="Language"
-                className="field max-w-[140px]"
-              />
-              <button type="submit" aria-label="Apply language filter" className="btn-compact">
-                Apply
-              </button>
-            </form>
-            <form
-              className="flex min-w-0 items-center gap-1.5"
-              onSubmit={(event) => {
-                event.preventDefault()
-                update({ q: searchInput.trim() || null })
-              }}
-            >
-              <label htmlFor="code-search" className="sr-only">
-                Search code artifacts by title
-              </label>
-              <input
-                id="code-search"
-                aria-label="Search code artifacts by title"
-                value={searchInput}
-                onChange={(event) => setSearchInput(event.target.value)}
-                placeholder="Search titles"
-                className="field max-w-[180px]"
-              />
-              <button type="submit" aria-label="Apply search" className="btn-compact">
-                Apply
-              </button>
-            </form>
-          </div>
+          <BrowserControlsBar
+            className="border-b border-line px-3 py-2.5"
+            search={{
+              value: searchInput,
+              onChange: setSearchInput,
+              placeholder: 'Search titles',
+              label: 'Search code artifacts by title',
+              onSubmit: () => update({ q: searchInput.trim() || null }),
+            }}
+            controls={[
+              {
+                id: 'project',
+                width: 140,
+                node: (
+                  <>
+                    <ProjectSelect
+                      value={route.projectId}
+                      onChange={(projectId) => update({ projectId })}
+                    />
+                  </>
+                ),
+              },
+              {
+                id: 'language',
+                width: 190,
+                node: (
+                  <>
+                    <form
+                      className="flex min-w-0 items-center gap-1.5"
+                      onSubmit={(event) => {
+                        event.preventDefault()
+                        update({ language: languageInput.trim() || null })
+                      }}
+                    >
+                      <label htmlFor="code-language-filter" className="sr-only">
+                        Language filter
+                      </label>
+                      <input
+                        id="code-language-filter"
+                        aria-label="Language filter"
+                        value={languageInput}
+                        onChange={(event) => setLanguageInput(event.target.value)}
+                        placeholder="Language"
+                        className="field max-w-[140px]"
+                      />
+                      <button
+                        type="submit"
+                        aria-label="Apply language filter"
+                        className="btn-compact"
+                      >
+                        Apply
+                      </button>
+                    </form>
+                  </>
+                ),
+              },
+            ]}
+            count={{
+              value: list.state.status === 'ready' ? list.state.data.total : null,
+              text: list.state.status === 'ready' ? `${list.state.data.total} total` : 'Loading',
+            }}
+            activeSummary={
+              [
+                route.projectId !== null ? `Project #${route.projectId}` : null,
+                route.language ? `Language: ${route.language}` : null,
+              ]
+                .filter(Boolean)
+                .join(' · ') || null
+            }
+          />
           {list.state.status === 'loading' && (
             <p className="p-4 text-[12px] text-muted">Loading code artifacts…</p>
           )}

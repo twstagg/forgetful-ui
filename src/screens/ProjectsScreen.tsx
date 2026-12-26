@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { getProject, listProjects } from '../api/client'
+import { BrowserControlsBar } from '../components/BrowserControlsBar'
 import { DetailField } from '../components/DetailField'
 import { EmptyPanel, ErrorPanel } from '../components/Feedback'
 import { OutOfRangePanel } from '../components/OutOfRangePanel'
@@ -172,11 +173,6 @@ export default function ProjectsScreen({
     <ResourceLayout
       listOnly={listOnly}
       listTitle="Projects"
-      listSummary={
-        list.state.status === 'ready' ? (
-          <span className="text-[10px] text-muted">{list.state.data.total} total</span>
-        ) : null
-      }
       detailTitle="Project detail"
       selectedId={route.projectId}
       backHref={projectsHref({
@@ -187,72 +183,96 @@ export default function ProjectsScreen({
       })}
       list={
         <>
-          <div className="flex flex-wrap items-center gap-2 border-b border-line px-3 py-2.5">
-            <label htmlFor="project-status-filter" className="sr-only">
-              Status filter
-            </label>
-            <select
-              id="project-status-filter"
-              aria-label="Status filter"
-              value={route.status ?? ''}
-              onChange={(event) => updateRoute({ status: event.target.value || null })}
-              className="field"
-            >
-              <option value="">Any status</option>
-              <option value="active">Active</option>
-              <option value="archived">Archived</option>
-              <option value="completed">Completed</option>
-            </select>
-            <form
-              className="flex min-w-0 items-center gap-1.5"
-              onSubmit={(event) => {
-                event.preventDefault()
-                updateRoute({ repoName: repoInput.trim() || null })
-              }}
-            >
-              <label htmlFor="project-repo-filter" className="sr-only">
-                Repository filter
-              </label>
-              <input
-                id="project-repo-filter"
-                aria-label="Repository filter"
-                value={repoInput}
-                onChange={(event) => setRepoInput(event.target.value)}
-                placeholder="Repository"
-                className="field max-w-[170px]"
-              />
-              <button type="submit" aria-label="Apply repository filter" className="btn-compact">
-                Apply
-              </button>
-            </form>
-            <form
-              className="flex min-w-0 items-center gap-1.5"
-              onSubmit={(event) => {
-                event.preventDefault()
-                updateRoute({ q: searchInput.trim() || null })
-              }}
-            >
-              <label htmlFor="project-search" className="sr-only">
-                Search projects by name
-              </label>
-              <input
-                id="project-search"
-                aria-label="Search projects by name"
-                value={searchInput}
-                onChange={(event) => setSearchInput(event.target.value)}
-                placeholder="Search titles"
-                className="field max-w-[180px]"
-              />
-              <button type="submit" aria-label="Apply search" className="btn-compact">
-                Apply
-              </button>
-            </form>
-            {writeMode && !showCreate && (
-              <button type="button" className="btn-compact" onClick={() => setShowCreate(true)}>
-                New project
-              </button>
-            )}
-          </div>
+          <BrowserControlsBar
+            className="border-b border-line px-3 py-2.5"
+            search={{
+              value: searchInput,
+              onChange: setSearchInput,
+              placeholder: 'Search titles',
+              label: 'Search projects by name',
+              onSubmit: () => updateRoute({ q: searchInput.trim() || null }),
+            }}
+            controls={[
+              {
+                id: 'status',
+                width: 125,
+                node: (
+                  <>
+                    <label htmlFor="project-status-filter" className="sr-only">
+                      Status filter
+                    </label>
+                    <select
+                      id="project-status-filter"
+                      aria-label="Status filter"
+                      value={route.status ?? ''}
+                      onChange={(event) => updateRoute({ status: event.target.value || null })}
+                      className="field"
+                    >
+                      <option value="">Any status</option>
+                      <option value="active">Active</option>
+                      <option value="archived">Archived</option>
+                      <option value="completed">Completed</option>
+                    </select>
+                  </>
+                ),
+              },
+              {
+                id: 'repository',
+                width: 220,
+                node: (
+                  <>
+                    <form
+                      className="flex min-w-0 items-center gap-1.5"
+                      onSubmit={(event) => {
+                        event.preventDefault()
+                        updateRoute({ repoName: repoInput.trim() || null })
+                      }}
+                    >
+                      <label htmlFor="project-repo-filter" className="sr-only">
+                        Repository filter
+                      </label>
+                      <input
+                        id="project-repo-filter"
+                        aria-label="Repository filter"
+                        value={repoInput}
+                        onChange={(event) => setRepoInput(event.target.value)}
+                        placeholder="Repository"
+                        className="field max-w-[170px]"
+                      />
+                      <button
+                        type="submit"
+                        aria-label="Apply repository filter"
+                        className="btn-compact"
+                      >
+                        Apply
+                      </button>
+                    </form>
+                  </>
+                ),
+              },
+            ]}
+            count={{
+              value: list.state.status === 'ready' ? list.state.data.total : null,
+              text: list.state.status === 'ready' ? `${list.state.data.total} total` : 'Loading',
+            }}
+            activeSummary={
+              [
+                route.status
+                  ? `Status: ${route.status[0]?.toUpperCase() ?? ''}${route.status.slice(1)}`
+                  : null,
+                route.repoName ? `Repo: ${route.repoName}` : null,
+              ]
+                .filter(Boolean)
+                .join(' · ') || null
+            }
+            trailing={
+              writeMode && !showCreate ? (
+                <button type="button" className="btn-compact" onClick={() => setShowCreate(true)}>
+                  New project
+                </button>
+              ) : null
+            }
+          />
           {writeMode && showCreate && (
             <div className="border-b border-line p-3">
               <ProjectCreateForm

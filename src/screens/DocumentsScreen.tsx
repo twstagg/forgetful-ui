@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { getDocument, listDocuments } from '../api/client'
+import { BrowserControlsBar } from '../components/BrowserControlsBar'
 import { DetailField } from '../components/DetailField'
 import { DocumentCreateForm, DocumentDelete, DocumentEditor } from '../components/DocumentWrite'
 import { EmptyPanel, ErrorPanel } from '../components/Feedback'
@@ -188,11 +189,6 @@ export default function DocumentsScreen({
     <ResourceLayout
       listOnly={listOnly}
       listTitle="Documents"
-      listSummary={
-        list.state.status === 'ready' ? (
-          <span className="text-[10px] text-muted">{list.state.data.total} total</span>
-        ) : null
-      }
       detailTitle="Document detail"
       selectedId={route.documentId}
       backHref={documentsHref({
@@ -223,56 +219,76 @@ export default function DocumentsScreen({
               )}
             </div>
           )}
-          <div className="flex flex-wrap items-center gap-2 border-b border-line px-3 py-2.5">
-            <ProjectSelect
-              value={route.projectId}
-              onChange={(projectId) => update({ projectId })}
-            />
-            <form
-              className="flex min-w-0 items-center gap-1.5"
-              onSubmit={(event) => {
-                event.preventDefault()
-                update({ documentType: typeInput.trim() || null })
-              }}
-            >
-              <label htmlFor="document-type-filter" className="sr-only">
-                Document type filter
-              </label>
-              <input
-                id="document-type-filter"
-                aria-label="Document type filter"
-                value={typeInput}
-                onChange={(event) => setTypeInput(event.target.value)}
-                placeholder="Document type"
-                className="field max-w-[180px]"
-              />
-              <button type="submit" aria-label="Apply document type filter" className="btn-compact">
-                Apply
-              </button>
-            </form>
-            <form
-              className="flex min-w-0 items-center gap-1.5"
-              onSubmit={(event) => {
-                event.preventDefault()
-                update({ q: searchInput.trim() || null })
-              }}
-            >
-              <label htmlFor="document-search" className="sr-only">
-                Search documents by title
-              </label>
-              <input
-                id="document-search"
-                aria-label="Search documents by title"
-                value={searchInput}
-                onChange={(event) => setSearchInput(event.target.value)}
-                placeholder="Search titles"
-                className="field max-w-[180px]"
-              />
-              <button type="submit" aria-label="Apply search" className="btn-compact">
-                Apply
-              </button>
-            </form>
-          </div>
+          <BrowserControlsBar
+            className="border-b border-line px-3 py-2.5"
+            search={{
+              value: searchInput,
+              onChange: setSearchInput,
+              placeholder: 'Search titles',
+              label: 'Search documents by title',
+              onSubmit: () => update({ q: searchInput.trim() || null }),
+            }}
+            controls={[
+              {
+                id: 'project',
+                width: 140,
+                node: (
+                  <>
+                    <ProjectSelect
+                      value={route.projectId}
+                      onChange={(projectId) => update({ projectId })}
+                    />
+                  </>
+                ),
+              },
+              {
+                id: 'document-type',
+                width: 210,
+                node: (
+                  <>
+                    <form
+                      className="flex min-w-0 items-center gap-1.5"
+                      onSubmit={(event) => {
+                        event.preventDefault()
+                        update({ documentType: typeInput.trim() || null })
+                      }}
+                    >
+                      <label htmlFor="document-type-filter" className="sr-only">
+                        Document type filter
+                      </label>
+                      <input
+                        id="document-type-filter"
+                        aria-label="Document type filter"
+                        value={typeInput}
+                        onChange={(event) => setTypeInput(event.target.value)}
+                        placeholder="Document type"
+                        className="field max-w-[180px]"
+                      />
+                      <button
+                        type="submit"
+                        aria-label="Apply document type filter"
+                        className="btn-compact"
+                      >
+                        Apply
+                      </button>
+                    </form>
+                  </>
+                ),
+              },
+            ]}
+            count={{
+              value: list.state.status === 'ready' ? list.state.data.total : null,
+              text: list.state.status === 'ready' ? `${list.state.data.total} total` : 'Loading',
+            }}
+            activeSummary={
+              [
+                route.projectId !== null ? `Project #${route.projectId}` : null,
+                route.documentType ? `Type: ${route.documentType}` : null,
+              ]
+                .filter(Boolean)
+                .join(' · ') || null
+            }
+          />
           {list.state.status === 'loading' && (
             <p className="p-4 text-[12px] text-muted">Loading documents…</p>
           )}
