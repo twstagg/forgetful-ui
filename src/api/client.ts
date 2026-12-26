@@ -299,6 +299,22 @@ export function listMemories(
  */
 export const SEMANTIC_SEARCH_K = 10
 
+/**
+ * The UI obsolete modes (`all` / `only` / null, as written in the
+ * address) mapped to the values the server accepts (`active` /
+ * `all` / `obsolete`). Only `only` differs: it travels as
+ * `obsolete`. The default (null) stays absent from the request, so
+ * older servers that predate the parameter keep answering the
+ * historical default view byte-identically.
+ */
+export function obsoleteWireValue(
+  mode: 'all' | 'only' | null | undefined,
+): 'all' | 'obsolete' | null {
+  if (mode === 'only') return 'obsolete'
+  if (mode === 'all') return 'all'
+  return null
+}
+
 export function searchMemoriesSemantic(
   query: string,
   signal?: AbortSignal,
@@ -308,9 +324,10 @@ export function searchMemoriesSemantic(
   // search by meaning alone (ScottRBK/forgetful#268). Do not add a placeholder.
   // The obsolete mode rides along only when the caller chose one, so the
   // default (not obsolete) request is byte-identical to the historical one.
+  const wireObsolete = obsoleteWireValue(obsolete)
   return postJson<MemorySemanticSearchResponse>(
     `${apiRoot()}/memories/search`,
-    { query, k: SEMANTIC_SEARCH_K, ...(obsolete ? { obsolete } : {}) },
+    { query, k: SEMANTIC_SEARCH_K, ...(wireObsolete ? { obsolete: wireObsolete } : {}) },
     signal,
   )
 }
@@ -433,11 +450,12 @@ export function getGraphOverview(
     projection?: 'compact'
     maxNodes?: number
     /**
-     * Graph obsolete mode, sent as the `obsolete` query parameter:
-     * `all` includes obsolete memories alongside current ones, `only`
-     * returns obsolete memories (with the neighbours the server keeps
-     * for them). Absent means the default not-obsolete view, which is
-     * also what a server that predates the parameter answers.
+     * Graph obsolete mode (UI spelling), sent as the `obsolete` query
+     * parameter through `obsoleteWireValue`: `all` includes obsolete
+     * memories alongside current ones, `only` travels as `obsolete`
+     * and returns obsolete memories (with the neighbours the server
+     * keeps for them). Absent means the default not-obsolete view,
+     * which is also what a server that predates the parameter answers.
      */
     obsolete?: 'all' | 'only' | null
   },
@@ -454,7 +472,7 @@ export function getGraphOverview(
       cross_page_edges: params.crossPageEdges === false ? 'false' : 'true',
       projection: params.projection,
       max_nodes: params.maxNodes,
-      obsolete: params.obsolete ?? null,
+      obsolete: obsoleteWireValue(params.obsolete),
     }),
     signal,
   )
@@ -475,7 +493,8 @@ export function getSubgraph(
     depth: String(params.depth),
     max_nodes: String(params.maxNodes),
   })
-  if (params.obsolete) query.set('obsolete', params.obsolete)
+  const wireObsolete = obsoleteWireValue(params.obsolete)
+  if (wireObsolete) query.set('obsolete', wireObsolete)
   return getJson<SubgraphResponse>(`${apiRoot()}/graph/subgraph?${query.toString()}`, signal)
 }
 

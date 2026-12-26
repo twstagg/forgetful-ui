@@ -1195,8 +1195,6 @@ export function BoardBottomControls({
   streamPaused,
   onToggleStream,
   onToggleStreamPanel,
-  accessHighlightEnabled,
-  onToggleAccessHighlight,
   inViewOpen,
   onToggleInView,
   eclipsed = false,
@@ -1211,8 +1209,6 @@ export function BoardBottomControls({
   streamPaused: boolean
   onToggleStream: () => void
   onToggleStreamPanel: () => void
-  accessHighlightEnabled?: boolean
-  onToggleAccessHighlight?: () => void
   inViewOpen?: boolean
   onToggleInView?: () => void
   // Task board eclipsing the canvas: the panel toggle buttons hide
@@ -1241,20 +1237,6 @@ export function BoardBottomControls({
         >
           <TimelineIcon className="h-3.5 w-3.5" />
           Activity stream
-        </button>
-      )}
-      {!eclipsed && onToggleAccessHighlight && (
-        <button
-          type="button"
-          aria-pressed={accessHighlightEnabled ?? false}
-          aria-label="Toggle activity access highlight"
-          title="Briefly highlight a node the activity stream reports as accessed"
-          className={`inline-flex items-center gap-1.5 rounded-full bg-surface-raised px-2.5 py-1 text-[11px] font-medium shadow-sm focus-visible:outline-2 focus-visible:outline-teal-300 ${
-            accessHighlightEnabled ? 'text-teal-ink' : 'text-muted-dark'
-          }`}
-          onClick={onToggleAccessHighlight}
-        >
-          Access highlight
         </button>
       )}
       {!eclipsed && (
