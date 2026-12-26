@@ -180,10 +180,11 @@ describe('graph control cluster in the overview', () => {
     // No budget parameter: the previous load-all paging is the default,
     // not an explicit Unlimited choice, and the loud unlimited warning
     // stays off until Unlimited is pressed.
-    expect(screen.getByRole('button', { name: 'Unlimited' })).toHaveAttribute(
-      'aria-pressed',
-      'false',
-    )
+    // No Apply/Unlimited buttons sit beside the Budget control;
+    // the placeholder names the empty (load-all) state instead.
+    expect(screen.queryByRole('button', { name: 'Unlimited' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Apply' })).toBeNull()
+    expect((screen.getByLabelText('Node budget') as HTMLInputElement).placeholder).toBe('Unlimited')
     expect(screen.getByLabelText('Node budget')).toHaveValue('')
     expect(screen.queryByText(/Unlimited requested/)).not.toBeInTheDocument()
     expect(screen.getByRole('checkbox', { name: 'Cross-page links' })).toBeChecked()
@@ -249,8 +250,7 @@ describe('graph control cluster in the overview', () => {
     expect(await screen.findByText(/1 nodes/)).toBeInTheDocument()
 
     const budgetInput = screen.getByLabelText('Node budget')
-    await user.type(budgetInput, '250')
-    await user.click(screen.getByRole('button', { name: 'Apply' }))
+    await user.type(budgetInput, '250{enter}')
     await waitFor(() => expect(window.location.hash).toContain('budget=250'))
 
     // Cross-page keeping its meaning needs a paged load mode; the
@@ -315,7 +315,9 @@ describe('graph control cluster in a focused neighbourhood', () => {
     ).toBe('250')
 
     const user = userEvent.setup()
-    await user.click(screen.getByRole('button', { name: 'Unlimited' }))
+    const budgetInput = screen.getByLabelText('Node budget')
+    await user.clear(budgetInput)
+    await user.type(budgetInput, 'all{enter}')
     await waitFor(() => expect(window.location.hash).toContain('budget=all'))
     await waitFor(() => {
       expect(
@@ -638,8 +640,7 @@ describe('typed node budget', () => {
     expect(window.location.hash).toContain('budget=999999')
 
     await user.clear(input)
-    await user.type(input, '300')
-    await user.click(screen.getByRole('button', { name: 'Apply' }))
+    await user.type(input, '300{enter}')
     await waitFor(() => expect(window.location.hash).toContain('budget=300'))
     await waitFor(() => expect(screen.queryByText(/is out of range/)).not.toBeInTheDocument())
     expect(graphRequests(stub, '/api/v1/graph').length).toBeGreaterThan(0)
