@@ -675,7 +675,9 @@ describe('ScottRBK graph shortcuts regression guards', () => {
     const user = userEvent.setup()
     await user.keyboard('/')
 
-    expect(window.location.hash).toBe('#/memories')
+    // Shell adaptation: / focuses the memories browser search within the
+    // graph route (the loader layer later retargets it to graph search).
+    expect(window.location.hash).toContain('browser=memories')
     const search = await screen.findByLabelText('Search memories')
     await waitFor(() => {
       expect(search).toHaveFocus()
@@ -683,7 +685,7 @@ describe('ScottRBK graph shortcuts regression guards', () => {
   })
 
   it('Escape on entity detail preserves q and page filters', async () => {
-    window.history.replaceState(null, '', '/#/entities/21?q=acme&page=2')
+    window.history.replaceState(null, '', '/#/graph?browser=entities&browserId=21&q=acme&page=2')
     installFetchStub([
       ...appBaseStubs(),
       {
@@ -729,12 +731,15 @@ describe('ScottRBK graph shortcuts regression guards', () => {
     await user.keyboard('{Escape}')
 
     const listQuery = new URLSearchParams(window.location.hash.split('?')[1] ?? '')
-    expect(window.location.hash.startsWith('#/entities?')).toBe(true)
+    // Shell adaptation: detail routes are graph routes; Escape clears the
+    // addressed id and keeps the list filters in the graph URL.
+    expect(window.location.hash.startsWith('#/graph?')).toBe(true)
+    expect(new URLSearchParams(window.location.hash.split('?')[1] ?? '').get('browserId')).toBeNull()
     expect(listQuery.get('q')).toBe('acme')
     expect(listQuery.get('page')).toBe('2')
   })
 
-  it('Escape on a plan task detail in Dependencies view preserves view=deps', async () => {
+  it('Escape on a plan task detail in Dependencies view preserves planView=deps', async () => {
     window.history.replaceState(null, '', '/#/plans/55?task=66&view=deps')
     installFetchStub([
       ...appBaseStubs(),
@@ -793,8 +798,11 @@ describe('ScottRBK graph shortcuts regression guards', () => {
     await user.keyboard('{Escape}')
 
     const planQuery = new URLSearchParams(window.location.hash.split('?')[1] ?? '')
-    expect(window.location.hash.startsWith('#/plans/55?')).toBe(true)
-    expect(planQuery.get('task')).toBeNull()
-    expect(planQuery.get('view')).toBe('deps')
+    // Shell adaptation: the address is the graph route for the plans
+    // browser; Escape clears the addressed task and keeps view=deps.
+    expect(window.location.hash.startsWith('#/graph?')).toBe(true)
+    expect(planQuery.get('browser')).toBe('plans')
+    expect(planQuery.get('browserId')).toBe('55')
+    expect(planQuery.get('planView')).toBe('deps')
   })
 })
