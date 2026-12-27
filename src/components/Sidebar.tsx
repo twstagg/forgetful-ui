@@ -12,8 +12,8 @@ import {
   MemoriesIcon,
   PlansIcon,
   ProjectsIcon,
-  SessionsIcon,
   SearchIcon,
+  SessionsIcon,
   SkillsIcon,
   TimelineIcon,
 } from './Icons'

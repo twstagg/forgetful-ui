@@ -5,8 +5,8 @@ import { DetailField } from '../components/DetailField'
 import { EmptyPanel, ErrorPanel } from '../components/Feedback'
 import { OutOfRangePanel } from '../components/OutOfRangePanel'
 import { PaginationBar } from '../components/PaginationBar'
-import { PlanCreateForm, PlanDelete, PlanEditor } from '../components/PlanWrite'
 import PlanDependencyGraph from '../components/PlanDependencyGraph'
+import { PlanCreateForm, PlanDelete, PlanEditor } from '../components/PlanWrite'
 import { ProjectSelectView } from '../components/ProjectSelect'
 import {
   TaskClaim,

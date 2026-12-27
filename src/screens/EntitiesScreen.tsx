@@ -7,6 +7,7 @@ import {
   type EntityTypeName,
 } from '../api/types'
 import { DetailField } from '../components/DetailField'
+import { EntityFilterVersionNotice } from '../components/EntityFilterVersionNotice'
 import {
   EntityCreateForm,
   EntityDelete,
@@ -15,7 +16,6 @@ import {
   EntityRelationshipCreateForm,
   RelationshipControls,
 } from '../components/EntityWrite'
-import { EntityFilterVersionNotice } from '../components/EntityFilterVersionNotice'
 import { EmptyPanel, ErrorPanel } from '../components/Feedback'
 import { ArrowLeftIcon, ArrowRightIcon } from '../components/Icons'
 import { ResourceLayout } from '../components/ResourceLayout'
