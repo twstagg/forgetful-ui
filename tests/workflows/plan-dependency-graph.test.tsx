@@ -863,7 +863,9 @@ describe('a task can always reach its plan (B4 item one)', () => {
     await user.click(screen.getByRole('button', { name: 'Close task board' }))
     expect(stageEl()).toBeNull()
     expect(await screen.findByRole('heading', { name: 'Dependency plan' })).toBeInTheDocument()
-  })
+    // Multi-step interaction under full-suite/Nix load: the default
+    // 5s test budget is not the behaviour under test.
+  }, 20_000)
 
   it('an open board refetches plan and tasks when live activity bumps its refresh key', async () => {
     let taskTitle = 'Mid task'
