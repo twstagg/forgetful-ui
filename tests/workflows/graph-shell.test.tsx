@@ -2,7 +2,7 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import App from '../../src/App'
-import { BoardTitle } from '../../src/screens/graph/clusters'
+import { BoardTitle, GraphControlCluster } from '../../src/screens/graph/clusters'
 import { fitActivityPageSize } from '../../src/screens/graph/columns'
 import { installEventSourceMock } from '../helpers/eventSourceMock'
 import {
@@ -1976,10 +1976,12 @@ describe('live updates switch, focus detail affordance and panel chrome', () => 
     expect(budgetInput.labels?.[0]?.className).toContain('text-ink-soft')
     expect(budgetInput.labels?.[0]?.className).not.toContain('text-muted-dark')
     expect(budgetInput.placeholder).toBe('Unlimited')
-    // Comboboxes size to their widest option instead of a fixed width.
+    // Comboboxes size to their widest option (field-sizing) with a
+    // floor wide enough for the longest option, so nothing clips.
     for (const select of [obsoleteSelect, loadSelect]) {
       expect(select.className).toContain('field-sizing')
-      expect(select.className).not.toMatch(/w-\[/)
+      expect(select.className).toContain('min-w-[8.75rem]')
+      expect(select.className).not.toMatch(/(^| )w-\[/)
     }
   })
 
@@ -2786,5 +2788,28 @@ describe('browser pagination preserves filters', () => {
     await waitFor(() => expect(window.location.hash).toContain('page=2'))
     expect(window.location.hash).toContain('q=acme')
     expect(await screen.findByRole('link', { name: /Acme document 20/ })).toBeInTheDocument()
+  })
+})
+
+describe('top-bar control widths', () => {
+  it('budget input is wide enough for the full Unlimited placeholder and the obsolete combobox fits its longest option', () => {
+    render(
+      <GraphControlCluster
+        mode="overview"
+        budget={null}
+        invalidBudgetParam={null}
+        crossPageEdges={true}
+        onBudgetChange={() => undefined}
+        onCrossPageEdgesChange={() => undefined}
+        graphObsolete={null}
+        onGraphObsoleteChange={() => undefined}
+      />,
+    )
+    const budget = screen.getByLabelText('Node budget')
+    expect(budget).toHaveAttribute('placeholder', 'Unlimited')
+    expect(budget.className).toContain('w-[5.25rem]')
+    const obsolete = screen.getByLabelText('Graph obsolete filter')
+    expect(obsolete.className).toContain('min-w-[8.75rem]')
+    expect(obsolete.querySelector('option[value="only"]')?.textContent).toBe('Obsolete only')
   })
 })
