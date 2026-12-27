@@ -438,14 +438,20 @@ export function LeftColumn({
               })()}
             </>
           ) : effectiveNode !== null || focusFallbackNode !== null ? (
-            <NodeInspectorPanel
-              selectedNode={effectiveNode ?? focusFallbackNode}
-              detailState={detail.state}
-              onRetryDetail={refreshGraphData}
-              selectedFocusHref={focusHrefFor(effectiveNode ?? focusFallbackNode!)}
-              writesAdvertised={writesAdvertised}
-              capabilities={capabilities}
-            />
+            (() => {
+              const inspectorNode = effectiveNode ?? focusFallbackNode
+              if (inspectorNode === null) return null
+              return (
+                <NodeInspectorPanel
+                  selectedNode={inspectorNode}
+                  detailState={detail.state}
+                  onRetryDetail={refreshGraphData}
+                  selectedFocusHref={focusHrefFor(inspectorNode)}
+                  writesAdvertised={writesAdvertised}
+                  capabilities={capabilities}
+                />
+              )
+            })()
           ) : (
             <p className="p-4 text-[12px] text-muted-dark">Select a record to see its detail.</p>
           )}
