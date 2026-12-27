@@ -1,6 +1,26 @@
 import { useEffect, useRef, useState } from 'react'
 import { FunnelIcon, SearchIcon, XIcon } from './Icons'
 
+/**
+ * Close affordance for browser create forms: the bordered-square
+ * glyph the detail headers use, pinned to the form wrapper's
+ * top-right corner. Every browser's create form carries one so it
+ * can be dismissed back to the list without submitting.
+ */
+export function CreateFormCloseButton({ label, onClose }: { label: string; onClose: () => void }) {
+  return (
+    <button
+      type="button"
+      aria-label={label}
+      title={label}
+      onClick={onClose}
+      className="absolute right-2 top-2 inline-flex h-6 w-6 items-center justify-center rounded border border-line-dark text-muted-dark hover:text-ink focus-visible:outline-2 focus-visible:outline-teal-300"
+    >
+      <XIcon className="h-3.5 w-3.5" />
+    </button>
+  )
+}
+
 export interface BrowserControlSpec {
   id: string
   /** Estimated rendered width in px, used by the layout planner. */

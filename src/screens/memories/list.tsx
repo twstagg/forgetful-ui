@@ -1,5 +1,6 @@
 import type { MemoryCreateResult } from '../../api/client'
 import type { LinkedMemoryRecord, ProjectRecord } from '../../api/types'
+import { CreateFormCloseButton } from '../../components/BrowserControlsBar'
 import { EmptyPanel, ErrorPanel, LoadingRows } from '../../components/Feedback'
 import { ArrowLeftIcon, ArrowRightIcon } from '../../components/Icons'
 import { MemoryCreate } from '../../components/MemoryCreate'
@@ -170,7 +171,11 @@ export function MemoriesListPanel({
       )}
 
       {(createWriteMode || createRefused) && showCreate && (
-        <div className="border-b border-line px-3 py-3 sm:px-4">
+        <div className="relative border-b border-line px-3 py-3 sm:px-4">
+          <CreateFormCloseButton
+            label="Close new memory form"
+            onClose={() => setShowCreate(false)}
+          />
           <MemoryCreate
             onCreated={(result: MemoryCreateResult) => {
               const warningText = (result.plugin_warnings ?? [])

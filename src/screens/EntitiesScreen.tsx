@@ -6,7 +6,7 @@ import {
   type EntitySummary,
   type EntityTypeName,
 } from '../api/types'
-import { BrowserControlsBar } from '../components/BrowserControlsBar'
+import { BrowserControlsBar, CreateFormCloseButton } from '../components/BrowserControlsBar'
 import { DetailField } from '../components/DetailField'
 import { EntityFilterVersionNotice } from '../components/EntityFilterVersionNotice'
 import {
@@ -407,15 +407,24 @@ export default function EntitiesScreen({
             }}
             activeSummary={route.entityType ? `Type: ${route.entityType}` : null}
             trailing={
-              writeMode && !showCreate ? (
-                <button type="button" className="btn-compact" onClick={() => setShowCreate(true)}>
+              writeMode ? (
+                <button
+                  type="button"
+                  className="btn-compact"
+                  aria-expanded={showCreate}
+                  onClick={() => setShowCreate((value) => !value)}
+                >
                   New entity
                 </button>
               ) : null
             }
           />
           {writeMode && showCreate && (
-            <div className="border-b border-line p-3">
+            <div className="relative border-b border-line p-3">
+              <CreateFormCloseButton
+                label="Close new entity form"
+                onClose={() => setShowCreate(false)}
+              />
               <EntityCreateForm
                 onCreated={(result) => {
                   setShowCreate(false)

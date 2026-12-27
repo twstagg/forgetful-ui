@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { getCodeArtifact, listCodeArtifacts } from '../api/client'
-import { BrowserControlsBar } from '../components/BrowserControlsBar'
+import { BrowserControlsBar, CreateFormCloseButton } from '../components/BrowserControlsBar'
 import { CodeCreateForm, CodeDelete, CodeEditor } from '../components/CodeWrite'
 import { DetailField } from '../components/DetailField'
 import { EmptyPanel, ErrorPanel } from '../components/Feedback'
@@ -190,28 +190,20 @@ export default function CodeScreen({
       })}
       list={
         <>
-          {writeMode && (
-            <div className="border-b border-line px-3 py-2.5">
-              {showCreate ? (
-                <CodeCreateForm
-                  onCreated={(result) => {
-                    if (onRecordCreated) {
-                      onRecordCreated('code_artifact', result.id, result.title)
-                    } else {
-                      navigate(codeHref({ artifactId: result.id }))
-                    }
-                  }}
-                  onWriteRefused={() => undefined}
-                />
-              ) : (
-                <button type="button" className="btn-secondary" onClick={() => setShowCreate(true)}>
-                  New code artifact
-                </button>
-              )}
-            </div>
-          )}
           <BrowserControlsBar
             className="border-b border-line px-3 py-2.5"
+            trailing={
+              writeMode ? (
+                <button
+                  type="button"
+                  className="btn-compact"
+                  aria-expanded={showCreate}
+                  onClick={() => setShowCreate((value) => !value)}
+                >
+                  New code artifact
+                </button>
+              ) : null
+            }
             search={{
               value: searchInput,
               onChange: setSearchInput,
@@ -280,6 +272,24 @@ export default function CodeScreen({
                 .join(' · ') || null
             }
           />
+          {writeMode && showCreate && (
+            <div className="relative border-b border-line px-3 py-2.5">
+              <CreateFormCloseButton
+                label="Close new code artifact form"
+                onClose={() => setShowCreate(false)}
+              />
+              <CodeCreateForm
+                onCreated={(result) => {
+                  if (onRecordCreated) {
+                    onRecordCreated('code_artifact', result.id, result.title)
+                  } else {
+                    navigate(codeHref({ artifactId: result.id }))
+                  }
+                }}
+                onWriteRefused={() => undefined}
+              />
+            </div>
+          )}
           {list.state.status === 'loading' && (
             <p className="p-4 text-[12px] text-muted">Loading code artifacts…</p>
           )}
