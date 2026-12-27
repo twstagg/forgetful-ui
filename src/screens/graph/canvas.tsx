@@ -776,26 +776,11 @@ export function GraphBoardSection({
               refreshGraphData={refreshGraphData}
               theme={theme}
               onToggleTheme={onToggleTheme}
-              loadModeDisabled={graphLoading}
               loadLocked={graphLoading}
-              nodeTotal={
-                isFocused
-                  ? fg.graphState.status === 'ready'
-                    ? fg.nodes.length
-                    : undefined
-                  : ov.overviewState.status === 'ready'
-                    ? merge.mergedNodes.length
-                    : undefined
-              }
-              edgeCount={
-                isFocused
-                  ? fg.graphState.status === 'ready'
-                    ? fg.visibleEdges.length
-                    : undefined
-                  : ov.overviewState.status === 'ready'
-                    ? merge.mergedEdges.length
-                    : undefined
-              }
+              streamOpen={effectiveStreamOpen ?? layout.streamOpen}
+              inViewOpen={effectiveInViewOpen}
+              onToggleStreamPanel={onToggleStreamPanel}
+              onToggleInView={onToggleInView}
             />
           </div>
         )}
@@ -805,15 +790,7 @@ export function GraphBoardSection({
               boardEclipsed ? 'invisible absolute inset-0 pointer-events-none' : 'absolute inset-0'
             }
           >
-            {reframePaused && (
-            <p
-              role="status"
-              className="absolute bottom-14 left-1/2 z-10 -translate-x-1/2 rounded-full border border-line-dark bg-surface-raised px-3 py-1 text-[11px] whitespace-nowrap text-ink-soft shadow-sm"
-            >
-              Automatic reframing paused — you took the camera
-            </p>
-          )}
-          <GraphCanvasPanel
+            <GraphCanvasPanel
               nodes={merge.mergedNodes}
               edges={merge.mergedEdges}
               selectedId={effectiveId}
@@ -822,8 +799,6 @@ export function GraphBoardSection({
               onSkippedEdges={onSkippedEdges}
               theme={theme}
               loading={graphLoading}
-              loadMode={route.loadMode}
-              onUserInteracted={onCanvasUserInteracted}
               accessHighlightId={accessHighlightId}
               depth={route.depth}
             />
