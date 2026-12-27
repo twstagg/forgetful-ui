@@ -37,18 +37,25 @@ vi.mock('../../src/components/GraphCanvas', () => ({
 }))
 
 describe('board title truncation', () => {
-  it('carries no fixed max-width cap and only gains a tooltip when actually truncated', async () => {
+  it('carries no fixed max-width cap and shows a real hover tooltip only when actually truncated', async () => {
     const { rerender } = render(<BoardTitle text="Graph around memory Synthetic graph memory" />)
     const el = screen.getByText('Graph around memory Synthetic graph memory')
     expect(el.className).not.toContain('max-w-[')
+    // No native title attribute and no tooltip bubble while it fits.
     expect(el.getAttribute('title')).toBeNull()
+    expect(screen.queryByRole('tooltip')).not.toBeInTheDocument()
     Object.defineProperty(el, 'scrollWidth', { value: 320, configurable: true })
     Object.defineProperty(el, 'clientWidth', { value: 120, configurable: true })
     window.dispatchEvent(new Event('resize'))
     rerender(<BoardTitle text="Graph around memory Synthetic graph memory" />)
     await waitFor(() =>
-      expect(el.getAttribute('title')).toBe('Graph around memory Synthetic graph memory'),
+      expect(screen.getByRole('tooltip')).toHaveTextContent(
+        'Graph around memory Synthetic graph memory',
+      ),
     )
+    // The bubble is the hover reveal (group-hover), not a native title.
+    expect(screen.getByRole('tooltip').className).toContain('group-hover:block')
+    expect(el.getAttribute('title')).toBeNull()
   })
 })
 

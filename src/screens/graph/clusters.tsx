@@ -34,14 +34,21 @@ export function titleIsTruncated(el: { scrollWidth: number; clientWidth: number 
 }
 
 /**
- * The board title. It carries no fixed width cap: it takes its full
- * text width and only truncates (ellipsis) when the flex row around
- * it has run out of room — i.e. only when another control would
- * actually overlap it. While truncated it exposes the full text as
- * its tooltip (`title` attribute); untruncated it has no tooltip.
+ * Ellipsized text with a real hover tooltip: the text truncates
+ * (ellipsis) only when its box is narrower than the content, and
+ * while truncated a CSS bubble (`role="tooltip"`, revealed on
+ * group-hover) shows the full text. The native `title` attribute
+ * is deliberately not used — it does not reliably produce a
+ * visible tooltip. Untruncated, no bubble is rendered at all.
  */
-export function BoardTitle({ text, heading = false }: { text: string; heading?: boolean }) {
-  const ref = useRef<HTMLElement | null>(null)
+export function HoverTooltipText({
+  text,
+  className = '',
+}: {
+  text: string
+  className?: string
+}) {
+  const ref = useRef<HTMLSpanElement | null>(null)
   const [truncated, setTruncated] = useState(false)
   const measure = () => {
     const el = ref.current
@@ -64,16 +71,38 @@ export function BoardTitle({ text, heading = false }: { text: string; heading?: 
       observer?.disconnect()
     }
   }, [text])
-  const className = 'min-w-0 truncate text-[13px] font-semibold whitespace-nowrap text-ink'
-  const title = truncated ? text : undefined
-  return heading ? (
-    <h2 ref={ref as React.RefObject<HTMLHeadingElement>} className={className} title={title}>
-      {text}
-    </h2>
-  ) : (
-    <span ref={ref as React.RefObject<HTMLSpanElement>} className={className} title={title}>
-      {text}
+  return (
+    <span className={`group relative inline-block min-w-0 max-w-full ${className}`}>
+      <span ref={ref} className="block truncate">
+        {text}
+      </span>
+      {truncated && (
+        <span
+          role="tooltip"
+          className="pointer-events-none absolute left-0 top-full z-50 mt-1 hidden w-64 max-w-[80vw] whitespace-normal rounded-md border border-line-dark bg-surface-raised p-2 text-left text-[11px] font-normal leading-relaxed text-ink shadow-lg group-hover:block"
+        >
+          {text}
+        </span>
+      )}
     </span>
+  )
+}
+
+/**
+ * The board title. It carries no fixed width cap: it takes its full
+ * text width and only truncates (ellipsis) when the flex row around
+ * it has run out of room — i.e. only when another control would
+ * actually overlap it. While truncated, hovering reveals the full
+ * text in a real tooltip bubble (see HoverTooltipText).
+ */
+export function BoardTitle({ text, heading = false }: { text: string; heading?: boolean }) {
+  const inner = (
+    <HoverTooltipText text={text} className="text-[13px] font-semibold whitespace-nowrap text-ink" />
+  )
+  return heading ? (
+    <h2 className="flex min-w-0">{inner}</h2>
+  ) : (
+    <span className="flex min-w-0">{inner}</span>
   )
 }
 
