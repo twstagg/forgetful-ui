@@ -31,6 +31,7 @@ import {
   useUrlDetailSelection,
 } from './graph/shell'
 import {
+  MAX_NODES,
   GRAPH_LAYOUT_STORAGE_KEY,
   type GraphLayoutState,
   graphLayoutDefaults,
@@ -277,7 +278,7 @@ function GraphShellOverview({
       ? {
           includedTypes: null,
           scopedProjectId: route.projectId ?? (focus?.type === 'project' ? focus.id : null),
-          budgetCap: route.budget === null || route.budget === 'all' ? null : route.budget,
+          budgetCap: route.budget === 'all' ? null : (route.budget ?? MAX_NODES),
           requireConnection: true,
         }
       : {
@@ -713,7 +714,14 @@ function GraphShellOverview({
         // Close the browser surface; the column closes with it
         // (the detail surface is not open behind it).
         setBrowseCollection('')
-        pushNavigate(graphRouteHref(route, { browser: null, browserId: null, browserIdRaw: null }))
+        pushNavigate(
+          graphRouteHref(route, {
+            browser: null,
+            browserId: null,
+            browserIdRaw: null,
+            ...(id === 'search' ? { searchQ: null } : {}),
+          }),
+        )
         setLayout((current) => ({ ...current, leftOpen: false }))
         return
       }
@@ -837,7 +845,12 @@ function GraphShellOverview({
               // Close the browser surface even when it is showing
               // as the fallback for an empty detail state.
               setBrowseCollection('')
-              navigate(graphRouteHref(route, { browser: null }))
+              navigate(
+                graphRouteHref(route, {
+                  browser: null,
+                  ...(browseCollection === 'search' ? { searchQ: null } : {}),
+                }),
+              )
               if (leftView === 'browser') {
                 setLayout((current) => ({ ...current, leftOpen: false }))
               }

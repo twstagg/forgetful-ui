@@ -45,6 +45,8 @@ export type RecordCreatedHandler = (type: GraphNodeType, id: number, label?: str
  * `max_nodes` to its own graph limit, so the completeness line reports a
  * still-truncated unlimited view as capped rather than whole-account.
  */
+export const MAX_NODES = 100
+
 export const UNLIMITED_MAX_NODES = 100_000
 
 export function maxNodesForBudget(budget: GraphNodeBudget | null, fallback: number): number {
