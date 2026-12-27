@@ -81,7 +81,7 @@ function focusedGraphStubs(extra: { match: string; handler: () => Response }[] =
 }
 
 describe('graph node cross-links and Escape', () => {
-  it('shows entity detail in the inspector with a graph cross-link', async () => {
+  it('shows entity detail in the inspector with a focus action and no Open-in duplication', async () => {
     window.history.replaceState(null, '', '/#/graph?node=memory_101')
     focusedGraphStubs()
 
@@ -91,10 +91,11 @@ describe('graph node cross-links and Escape', () => {
     await user.click(await screen.findByRole('button', { name: /Synthetic entity/ }))
 
     expect(await screen.findByRole('heading', { name: 'Synthetic entity' })).toBeInTheDocument()
-    const link = screen.getByRole('link', { name: 'Open in Entities' })
-    expect(link).toHaveAttribute('href', '#/graph?node=entity_9&browser=entities')
-    await user.click(link)
-    expect(window.location.hash).toContain('browser=entities')
+    // The Open-in-Entities action duplicated Focus neighbourhood
+    // and is gone; focusing stays the one graph action.
+    expect(screen.queryByRole('link', { name: 'Open in Entities' })).not.toBeInTheDocument()
+    const focus = screen.getByRole('link', { name: 'Focus neighbourhood' })
+    expect(focus).toHaveAttribute('href', expect.stringContaining('node=entity_9'))
   })
 
   it('shows plan detail in the right column (the cross-link equivalent)', async () => {
