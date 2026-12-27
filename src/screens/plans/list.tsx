@@ -5,8 +5,8 @@ import { EmptyPanel, ErrorPanel } from '../../components/Feedback'
 import { OutOfRangePanel } from '../../components/OutOfRangePanel'
 import { PaginationBar } from '../../components/PaginationBar'
 import { PlanCreateForm } from '../../components/PlanWrite'
-import { TaskCreateForm } from '../../components/TaskWrite'
 import { ProjectSelectView } from '../../components/ProjectSelect'
+import { TaskCreateForm } from '../../components/TaskWrite'
 import { useApiData } from '../../hooks/useApiData'
 import { useProjectOptions } from '../../hooks/useProjectOptions'
 import { useWriteMode } from '../../hooks/useWriteMode'
@@ -79,23 +79,26 @@ export function PlansList({
             Plans
           </h2>
         </div>
-        {writeModeList && showTaskCreate && newTaskPlanId !== null && newTaskPlanId !== undefined && (
-          <div className="border-b border-line px-3 py-2.5">
-            <TaskCreateForm
-              planId={newTaskPlanId}
-              onCreated={(result) => {
-                setShowTaskCreate(false)
-                window.dispatchEvent(
-                  new CustomEvent('forgetful-ui:plan-tasks-refresh', {
-                    detail: { planId: newTaskPlanId },
-                  }),
-                )
-                onRecordCreated?.('task', result.id, result.title)
-              }}
-              onWriteRefused={() => undefined}
-            />
-          </div>
-        )}
+        {writeModeList &&
+          showTaskCreate &&
+          newTaskPlanId !== null &&
+          newTaskPlanId !== undefined && (
+            <div className="border-b border-line px-3 py-2.5">
+              <TaskCreateForm
+                planId={newTaskPlanId}
+                onCreated={(result) => {
+                  setShowTaskCreate(false)
+                  window.dispatchEvent(
+                    new CustomEvent('forgetful-ui:plan-tasks-refresh', {
+                      detail: { planId: newTaskPlanId },
+                    }),
+                  )
+                  onRecordCreated?.('task', result.id, result.title)
+                }}
+                onWriteRefused={() => undefined}
+              />
+            </div>
+          )}
         {writeModeList && showCreate && (
           <div className="border-b border-line px-3 py-2.5">
             <PlanCreateForm
