@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { listPlans } from '../../api/client'
-import { BrowserControlsBar } from '../../components/BrowserControlsBar'
+import { BrowserControlsBar, CreateFormCloseButton } from '../../components/BrowserControlsBar'
 import { EmptyPanel, ErrorPanel } from '../../components/Feedback'
 import { OutOfRangePanel } from '../../components/OutOfRangePanel'
 import { PaginationBar } from '../../components/PaginationBar'
@@ -75,20 +75,6 @@ export function PlansList({
             Plans
           </h2>
         </div>
-        {writeModeList && showCreate && (
-          <div className="border-b border-line px-3 py-2.5">
-            <PlanCreateForm
-              onCreated={(result) => {
-                if (onRecordCreated) {
-                  onRecordCreated('plan', result.id)
-                } else {
-                  navigate(plansHref({ planId: result.id }))
-                }
-              }}
-              onWriteRefused={() => undefined}
-            />
-          </div>
-        )}
         <BrowserControlsBar
           className="border-b border-line px-3 py-2.5"
           search={null}
@@ -151,13 +137,36 @@ export function PlansList({
               .join(' · ') || null
           }
           trailing={
-            writeModeList && !showCreate ? (
-              <button type="button" className="btn-compact" onClick={() => setShowCreate(true)}>
+            writeModeList ? (
+              <button
+                type="button"
+                className="btn-compact"
+                aria-expanded={showCreate}
+                onClick={() => setShowCreate((value) => !value)}
+              >
                 New plan
               </button>
             ) : null
           }
         />
+        {writeModeList && showCreate && (
+          <div className="relative border-b border-line px-3 py-2.5">
+            <CreateFormCloseButton
+              label="Close new plan form"
+              onClose={() => setShowCreate(false)}
+            />
+            <PlanCreateForm
+              onCreated={(result) => {
+                if (onRecordCreated) {
+                  onRecordCreated('plan', result.id)
+                } else {
+                  navigate(plansHref({ planId: result.id }))
+                }
+              }}
+              onWriteRefused={() => undefined}
+            />
+          </div>
+        )}
         {list.state.status === 'loading' && (
           <p className="p-4 text-[12px] text-muted">Loading plans…</p>
         )}

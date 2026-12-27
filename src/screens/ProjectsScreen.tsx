@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { getProject, listProjects } from '../api/client'
-import { BrowserControlsBar } from '../components/BrowserControlsBar'
+import { BrowserControlsBar, CreateFormCloseButton } from '../components/BrowserControlsBar'
 import { DetailField } from '../components/DetailField'
 import { EmptyPanel, ErrorPanel } from '../components/Feedback'
 import { OutOfRangePanel } from '../components/OutOfRangePanel'
@@ -266,15 +266,24 @@ export default function ProjectsScreen({
                 .join(' · ') || null
             }
             trailing={
-              writeMode && !showCreate ? (
-                <button type="button" className="btn-compact" onClick={() => setShowCreate(true)}>
+              writeMode ? (
+                <button
+                  type="button"
+                  className="btn-compact"
+                  aria-expanded={showCreate}
+                  onClick={() => setShowCreate((value) => !value)}
+                >
                   New project
                 </button>
               ) : null
             }
           />
           {writeMode && showCreate && (
-            <div className="border-b border-line p-3">
+            <div className="relative border-b border-line p-3">
+              <CreateFormCloseButton
+                label="Close new project form"
+                onClose={() => setShowCreate(false)}
+              />
               <ProjectCreateForm
                 onCreated={(result) => {
                   setShowCreate(false)

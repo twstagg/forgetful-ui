@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { getSkill, getSkillLinks, listSkills } from '../api/client'
-import { BrowserControlsBar } from '../components/BrowserControlsBar'
+import { BrowserControlsBar, CreateFormCloseButton } from '../components/BrowserControlsBar'
 import { DetailField } from '../components/DetailField'
 import { EmptyPanel, ErrorPanel } from '../components/Feedback'
 import IdTitleList from '../components/IdTitleList'
@@ -358,11 +358,12 @@ export default function SkillsScreen({
               }
               trailing={
                 <>
-                  {writeMode && !showCreate && (
+                  {writeMode && (
                     <button
                       type="button"
                       className="btn-compact"
-                      onClick={() => setShowCreate(true)}
+                      aria-expanded={showCreate}
+                      onClick={() => setShowCreate((value) => !value)}
                     >
                       New skill
                     </button>
@@ -380,7 +381,11 @@ export default function SkillsScreen({
               }
             />
             {writeMode && showCreate && (
-              <div className="border-b border-line p-3">
+              <div className="relative border-b border-line p-3">
+                <CreateFormCloseButton
+                  label="Close new skill form"
+                  onClose={() => setShowCreate(false)}
+                />
                 <SkillCreateForm
                   onCreated={(result) => {
                     setShowCreate(false)
@@ -392,7 +397,11 @@ export default function SkillsScreen({
               </div>
             )}
             {writeMode && showImport && (
-              <div className="border-b border-line p-3">
+              <div className="relative border-b border-line p-3">
+                <CreateFormCloseButton
+                  label="Close import skill form"
+                  onClose={() => setShowImport(false)}
+                />
                 <SkillImportForm onImported={() => list.retry()} onWriteRefused={() => undefined} />
               </div>
             )}

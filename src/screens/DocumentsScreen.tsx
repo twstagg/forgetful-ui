@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { getDocument, listDocuments } from '../api/client'
-import { BrowserControlsBar } from '../components/BrowserControlsBar'
+import { BrowserControlsBar, CreateFormCloseButton } from '../components/BrowserControlsBar'
 import { DetailField } from '../components/DetailField'
 import { DocumentCreateForm, DocumentDelete, DocumentEditor } from '../components/DocumentWrite'
 import { EmptyPanel, ErrorPanel } from '../components/Feedback'
@@ -199,28 +199,20 @@ export default function DocumentsScreen({
       })}
       list={
         <>
-          {writeMode && (
-            <div className="border-b border-line px-3 py-2.5">
-              {showCreate ? (
-                <DocumentCreateForm
-                  onCreated={(result) => {
-                    if (onRecordCreated) {
-                      onRecordCreated('document', result.id, result.title)
-                    } else {
-                      navigate(documentsHref({ documentId: result.id }))
-                    }
-                  }}
-                  onWriteRefused={() => undefined}
-                />
-              ) : (
-                <button type="button" className="btn-secondary" onClick={() => setShowCreate(true)}>
-                  New document
-                </button>
-              )}
-            </div>
-          )}
           <BrowserControlsBar
             className="border-b border-line px-3 py-2.5"
+            trailing={
+              writeMode ? (
+                <button
+                  type="button"
+                  className="btn-compact"
+                  aria-expanded={showCreate}
+                  onClick={() => setShowCreate((value) => !value)}
+                >
+                  New document
+                </button>
+              ) : null
+            }
             search={{
               value: searchInput,
               onChange: setSearchInput,
@@ -289,6 +281,24 @@ export default function DocumentsScreen({
                 .join(' · ') || null
             }
           />
+          {writeMode && showCreate && (
+            <div className="relative border-b border-line px-3 py-2.5">
+              <CreateFormCloseButton
+                label="Close new document form"
+                onClose={() => setShowCreate(false)}
+              />
+              <DocumentCreateForm
+                onCreated={(result) => {
+                  if (onRecordCreated) {
+                    onRecordCreated('document', result.id, result.title)
+                  } else {
+                    navigate(documentsHref({ documentId: result.id }))
+                  }
+                }}
+                onWriteRefused={() => undefined}
+              />
+            </div>
+          )}
           {list.state.status === 'loading' && (
             <p className="p-4 text-[12px] text-muted">Loading documents…</p>
           )}

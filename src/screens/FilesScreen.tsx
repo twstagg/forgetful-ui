@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { getFile, listFiles } from '../api/client'
-import { BrowserControlsBar } from '../components/BrowserControlsBar'
+import { BrowserControlsBar, CreateFormCloseButton } from '../components/BrowserControlsBar'
 import { DetailField } from '../components/DetailField'
 import { EmptyPanel, ErrorPanel } from '../components/Feedback'
 import { FileCreateForm, FileDelete, FileEditor } from '../components/FileWrite'
@@ -219,32 +219,20 @@ export default function FilesScreen({
         })}
         list={
           <>
-            {writeMode && (
-              <div className="border-b border-line px-3 py-2.5">
-                {showCreate ? (
-                  <FileCreateForm
-                    onCreated={(result) => {
-                      if (onRecordCreated) {
-                        onRecordCreated('file', result.id)
-                      } else {
-                        navigate(filesHref({ fileId: result.id }))
-                      }
-                    }}
-                    onWriteRefused={() => undefined}
-                  />
-                ) : (
+            <BrowserControlsBar
+              className="border-b border-line px-3 py-2.5"
+              trailing={
+                writeMode ? (
                   <button
                     type="button"
-                    className="btn-secondary"
-                    onClick={() => setShowCreate(true)}
+                    className="btn-compact"
+                    aria-expanded={showCreate}
+                    onClick={() => setShowCreate((value) => !value)}
                   >
                     New file
                   </button>
-                )}
-              </div>
-            )}
-            <BrowserControlsBar
-              className="border-b border-line px-3 py-2.5"
+                ) : null
+              }
               search={{
                 value: searchInput,
                 onChange: setSearchInput,
@@ -313,6 +301,24 @@ export default function FilesScreen({
                   .join(' · ') || null
               }
             />
+            {writeMode && showCreate && (
+              <div className="relative border-b border-line px-3 py-2.5">
+                <CreateFormCloseButton
+                  label="Close new file form"
+                  onClose={() => setShowCreate(false)}
+                />
+                <FileCreateForm
+                  onCreated={(result) => {
+                    if (onRecordCreated) {
+                      onRecordCreated('file', result.id)
+                    } else {
+                      navigate(filesHref({ fileId: result.id }))
+                    }
+                  }}
+                  onWriteRefused={() => undefined}
+                />
+              </div>
+            )}
             {list.state.status === 'loading' && (
               <p className="p-4 text-[12px] text-muted">Loading files…</p>
             )}
