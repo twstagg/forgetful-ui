@@ -174,6 +174,11 @@ export default function GraphCanvas({
   const loadingRef = useRef(loading)
   loadingRef.current = loading
   const loadingFitDoneRef = useRef(false)
+  // Armed by depth/load-settle logic in the loader layer; declared
+  // here with the other camera refs (see GraphCanvas settle window).
+  const depthRefitPendingRef = useRef(false)
+  const loadSettleFitPendingRef = useRef(false)
+  const settleReheatedRef = useRef(false)
   const zoomRef = useRef(1)
   const [size, setSize] = useState({ width: 0, height: 0 })
   // react-force-graph needs a real 2D context; where none exists
