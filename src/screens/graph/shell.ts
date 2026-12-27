@@ -640,8 +640,9 @@ export function useGraphEscapeStack({
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key !== 'Escape') return
+      if (event.defaultPrevented || event.repeat) return
       const target = event.target as HTMLElement | null
-      if (target?.closest('[data-budget-help-root]')) return
+      if (typeof target?.closest === 'function' && target.closest('[data-budget-help-root]')) return
       if (layout.streamOpen) {
         setLayout((current) => ({ ...current, streamOpen: false }))
         document.getElementById('toggle-stream-panel')?.focus()
