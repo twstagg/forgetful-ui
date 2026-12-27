@@ -998,7 +998,6 @@ function GraphShellOverview({
             boardFrames={boardFrames}
             boardDetailLabel={boardDetailLabel}
             onShowBoardDetail={showBoardDetail}
-            boardLiveSeq={boardLiveSeq}
             accessHighlightId={accessHighlightId}
             onLoadModeChange={onLoadModeChange}
             onBatchSizeChange={onBatchSizeChange}
