@@ -467,6 +467,7 @@ function TaskBoardSurface({
   onCloseBoard,
   onSelectTask,
   liveRefreshKey,
+  boardMode = 'eclipse',
 }: {
   planId: number
   route: GraphRoute
@@ -478,6 +479,7 @@ function TaskBoardSurface({
   // Bumped by task/plan activity while live updates are on; the
   // board refetches its summaries so it follows the stream too.
   liveRefreshKey?: number
+  boardMode?: 'eclipse' | 'stacked'
 }) {
   const stageRef = useRef<HTMLDivElement | null>(null)
   useEffect(() => {
@@ -501,12 +503,21 @@ function TaskBoardSurface({
       status: route.planStatus,
       view,
     })
+  const modeLinkClass = (mode: 'eclipse' | 'stacked') =>
+    `px-3 py-1.5 text-[11px] font-medium ${
+      boardMode === mode ? 'bg-teal-soft text-teal-ink' : 'text-ink-soft hover:text-ink'
+    }`
   return (
     <div
       ref={stageRef}
       tabIndex={-1}
       data-plan-stage
-      className="absolute inset-0 overflow-auto bg-canvas p-4 pt-16 outline-none"
+      data-board-mode={boardMode}
+      className={
+        boardMode === 'stacked'
+          ? 'relative h-[42%] shrink-0 overflow-auto border-t border-line-dark bg-canvas p-4 outline-none'
+          : 'absolute inset-0 overflow-auto bg-canvas p-4 outline-none'
+      }
     >
       <div className="mb-3 flex flex-wrap items-center gap-2">
         <span className="text-[10px] font-semibold uppercase tracking-[0.12em] text-muted-dark">
@@ -537,6 +548,23 @@ function TaskBoardSurface({
             }`}
           >
             Dependencies
+          </a>
+        </fieldset>
+        <fieldset className="inline-flex overflow-hidden rounded border border-line-dark p-0">
+          <legend className="sr-only">Board display mode</legend>
+          <a
+            href={graphRouteHref(route, { boardMode: 'eclipse' })}
+            aria-current={boardMode === 'eclipse' ? 'true' : undefined}
+            className={modeLinkClass('eclipse')}
+          >
+            Eclipse
+          </a>
+          <a
+            href={graphRouteHref(route, { boardMode: 'stacked' })}
+            aria-current={boardMode === 'stacked' ? 'true' : undefined}
+            className={`${modeLinkClass('stacked')} border-l border-line-dark`}
+          >
+            Stacked under graph
           </a>
         </fieldset>
         <span className="text-[10px] text-muted-dark">Esc to close</span>
@@ -592,6 +620,7 @@ export function GraphBoardSection({
   effectiveInViewOpen,
   sheetCovering,
   boardPlanId,
+  boardMode,
   boardLiveSeq,
   focusDetailLabel,
   onShowFocusDetail,
@@ -640,6 +669,7 @@ export function GraphBoardSection({
   effectiveInViewOpen?: boolean
   sheetCovering?: boolean
   boardPlanId?: number | null
+  boardMode?: 'eclipse' | 'stacked'
   boardLiveSeq?: number
   focusDetailLabel?: string | null
   onShowFocusDetail?: () => void
@@ -659,78 +689,151 @@ export function GraphBoardSection({
   onDismissNotice: () => void
   onClearProjectFilter: () => void
 }) {
+  const resolvedBoardMode = boardMode ?? route.boardMode
+  const boardEclipsed =
+    boardPlanId !== null && boardPlanId !== undefined && resolvedBoardMode !== 'stacked'
   return (
-    <section aria-label="Graph canvas" className="relative min-h-0 flex-1">
-      {!sheetCovering && (
-        <BoardTopControls
-          focusDetailLabel={focusDetailLabel}
-          onShowFocusDetail={onShowFocusDetail}
-          isFocused={isFocused}
-          focus={focus}
-          fg={fg}
-          route={route}
-          gate={gate}
-          overviewHref={overviewHref}
-          onBudgetChange={onBudgetChange}
-          onCrossPageEdgesChange={onCrossPageEdgesChange}
-          resetLayout={resetLayout}
-          refreshGraphData={refreshGraphData}
-          theme={theme}
-          onToggleTheme={onToggleTheme}
-          nodeTotal={
-            isFocused
-              ? fg.graphState.status === 'ready'
-                ? fg.nodes.length
-                : undefined
-              : ov.overviewState.status === 'ready'
-                ? merge.mergedNodes.length
-                : undefined
-          }
-          edgeCount={
-            isFocused
-              ? fg.graphState.status === 'ready'
-                ? fg.visibleEdges.length
-                : undefined
-              : ov.overviewState.status === 'ready'
-                ? merge.mergedEdges.length
-                : undefined
-          }
-        />
-      )}
-      {showCanvas ? (
-        <div
-          className={
-            boardPlanId !== null && boardPlanId !== undefined
-              ? 'invisible absolute inset-0 pointer-events-none'
-              : 'absolute inset-0'
-          }
-        >
-          <GraphCanvasPanel
-            nodes={merge.mergedNodes}
-            edges={merge.mergedEdges}
-            selectedId={effectiveId}
-            onSelect={selectNode}
-            centerId={isFocused ? fg.centerId : undefined}
-            onSkippedEdges={onSkippedEdges}
-            theme={theme}
-            loading={graphLoading}
+    <section aria-label="Graph canvas" className="relative flex min-h-0 flex-1 flex-col">
+      <div className="relative min-h-0 flex-1">
+        {!sheetCovering && (
+          <div
+            data-eclipsed-topbar={boardEclipsed || undefined}
+            className={boardEclipsed ? 'hidden' : undefined}
+            style={boardEclipsed ? { display: 'none' } : undefined}
+          >
+            <BoardTopControls
+              focusDetailLabel={focusDetailLabel}
+              onShowFocusDetail={onShowFocusDetail}
+              isFocused={isFocused}
+              focus={focus}
+              fg={fg}
+              route={route}
+              gate={gate}
+              overviewHref={overviewHref}
+              onBudgetChange={onBudgetChange}
+              onCrossPageEdgesChange={onCrossPageEdgesChange}
+              resetLayout={resetLayout}
+              refreshGraphData={refreshGraphData}
+              theme={theme}
+              onToggleTheme={onToggleTheme}
+              nodeTotal={
+                isFocused
+                  ? fg.graphState.status === 'ready'
+                    ? fg.nodes.length
+                    : undefined
+                  : ov.overviewState.status === 'ready'
+                    ? merge.mergedNodes.length
+                    : undefined
+              }
+              edgeCount={
+                isFocused
+                  ? fg.graphState.status === 'ready'
+                    ? fg.visibleEdges.length
+                    : undefined
+                  : ov.overviewState.status === 'ready'
+                    ? merge.mergedEdges.length
+                    : undefined
+              }
+            />
+          </div>
+        )}
+        {showCanvas ? (
+          <div
+            className={
+              boardEclipsed ? 'invisible absolute inset-0 pointer-events-none' : 'absolute inset-0'
+            }
+          >
+            <GraphCanvasPanel
+              nodes={merge.mergedNodes}
+              edges={merge.mergedEdges}
+              selectedId={effectiveId}
+              onSelect={selectNode}
+              centerId={isFocused ? fg.centerId : undefined}
+              onSkippedEdges={onSkippedEdges}
+              theme={theme}
+              loading={graphLoading}
+            />
+          </div>
+        ) : boardPlanId === null || boardPlanId === undefined ? (
+          <GraphCentreOverlay
+            isFocused={isFocused}
+            focus={focus}
+            gate={gate}
+            fg={fg}
+            ov={ov}
+            route={route}
+            retryCapabilities={retryCapabilities}
+            refreshGraphData={refreshGraphData}
           />
-        </div>
-      ) : boardPlanId === null || boardPlanId === undefined ? (
-        <GraphCentreOverlay
-          isFocused={isFocused}
-          focus={focus}
-          gate={gate}
-          fg={fg}
-          ov={ov}
-          route={route}
-          retryCapabilities={retryCapabilities}
-          refreshGraphData={refreshGraphData}
+        ) : null}
+        <BoardBottomControls
+          eclipsed={boardEclipsed}
+          layout={layout}
+          setLayout={setLayout}
+          sheetLayout={sheetLayout}
+          mirrored={mirrored}
+          connection={connection}
+          streamOpen={effectiveStreamOpen ?? layout.streamOpen}
+          inViewOpen={effectiveInViewOpen}
+          onToggleInView={onToggleInView}
+          onToggleStream={onToggleStream}
+          onToggleStreamPanel={onToggleStreamPanel}
+          streamStatus={streamStatus}
+          streamPaused={streamPaused}
         />
-      ) : null}
+        {!boardEclipsed && (
+          <div
+            className={`absolute bottom-3 z-10 flex flex-col gap-1.5 ${mirrored ? 'right-3 items-end' : 'left-3 items-start'}`}
+          >
+            <CapabilityStatusChip
+              capabilities={capabilities}
+              disabledFeatures={disabledFeatures}
+              onRetry={retryCapabilities}
+            />
+            {effectiveNode === null && !sessionInspectorActive && (
+              <p className="pointer-events-none text-[11px] text-ink-soft">
+                Select a node to inspect its record.
+              </p>
+            )}
+          </div>
+        )}
+        {!boardEclipsed && browseNotice !== null && (
+          <div
+            role="status"
+            className="absolute left-1/2 top-14 z-30 flex -translate-x-1/2 items-center gap-2 rounded-md border border-line-dark bg-surface-raised px-3 py-2 text-[11px] text-ink-soft shadow-md"
+          >
+            <span>{browseNotice} is outside the current view scope.</span>
+            {route.projectId !== null ? (
+              <button
+                type="button"
+                className="btn-compact"
+                onClick={() => {
+                  onDismissNotice()
+                  onClearProjectFilter()
+                }}
+              >
+                Clear project filter
+              </button>
+            ) : isFocused ? (
+              <a href={overviewHref} className="btn-compact" onClick={onDismissNotice}>
+                Open overview
+              </a>
+            ) : null}
+            <button
+              type="button"
+              className="text-muted-dark underline underline-offset-2 hover:text-ink"
+              aria-label="Dismiss out-of-scope notice"
+              onClick={onDismissNotice}
+            >
+              Dismiss
+            </button>
+          </div>
+        )}
+      </div>
       {boardPlanId !== null && boardPlanId !== undefined && (
         <TaskBoardSurface
           liveRefreshKey={boardLiveSeq}
+          boardMode={resolvedBoardMode}
           planId={boardPlanId}
           route={route}
           capabilities={capabilities}
@@ -745,66 +848,6 @@ export function GraphBoardSection({
           onCloseBoard={onCloseBoard}
           onSelectTask={onStageSelectTask}
         />
-      )}
-      <BoardBottomControls
-        layout={layout}
-        setLayout={setLayout}
-        sheetLayout={sheetLayout}
-        mirrored={mirrored}
-        connection={connection}
-        streamOpen={effectiveStreamOpen ?? layout.streamOpen}
-        inViewOpen={effectiveInViewOpen}
-        onToggleInView={onToggleInView}
-        onToggleStream={onToggleStream}
-        onToggleStreamPanel={onToggleStreamPanel}
-        streamStatus={streamStatus}
-        streamPaused={streamPaused}
-      />
-      <div
-        className={`absolute bottom-3 z-10 flex flex-col gap-1.5 ${mirrored ? 'right-3 items-end' : 'left-3 items-start'}`}
-      >
-        <CapabilityStatusChip
-          capabilities={capabilities}
-          disabledFeatures={disabledFeatures}
-          onRetry={retryCapabilities}
-        />
-        {effectiveNode === null && !sessionInspectorActive && (
-          <p className="pointer-events-none text-[11px] text-ink-soft">
-            Select a node to inspect its record.
-          </p>
-        )}
-      </div>
-      {browseNotice !== null && (
-        <div
-          role="status"
-          className="absolute left-1/2 top-14 z-30 flex -translate-x-1/2 items-center gap-2 rounded-md border border-line-dark bg-surface-raised px-3 py-2 text-[11px] text-ink-soft shadow-md"
-        >
-          <span>{browseNotice} is outside the current view scope.</span>
-          {route.projectId !== null ? (
-            <button
-              type="button"
-              className="btn-compact"
-              onClick={() => {
-                onDismissNotice()
-                onClearProjectFilter()
-              }}
-            >
-              Clear project filter
-            </button>
-          ) : isFocused ? (
-            <a href={overviewHref} className="btn-compact" onClick={onDismissNotice}>
-              Open overview
-            </a>
-          ) : null}
-          <button
-            type="button"
-            className="text-muted-dark underline underline-offset-2 hover:text-ink"
-            aria-label="Dismiss out-of-scope notice"
-            onClick={onDismissNotice}
-          >
-            Dismiss
-          </button>
-        </div>
       )}
     </section>
   )

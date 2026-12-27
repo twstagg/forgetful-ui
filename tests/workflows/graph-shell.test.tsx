@@ -2,6 +2,7 @@ import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import App from '../../src/App'
+import { BoardTitle } from '../../src/screens/graph/clusters'
 import { fitActivityPageSize } from '../../src/screens/graph/columns'
 import { installEventSourceMock } from '../helpers/eventSourceMock'
 import {
@@ -34,6 +35,22 @@ beforeEach(() => {
 vi.mock('../../src/components/GraphCanvas', () => ({
   default: () => <div data-testid="graph-canvas" />,
 }))
+
+describe('board title truncation', () => {
+  it('carries no fixed max-width cap and only gains a tooltip when actually truncated', async () => {
+    const { rerender } = render(<BoardTitle text="Graph around memory Synthetic graph memory" />)
+    const el = screen.getByText('Graph around memory Synthetic graph memory')
+    expect(el.className).not.toContain('max-w-[')
+    expect(el.getAttribute('title')).toBeNull()
+    Object.defineProperty(el, 'scrollWidth', { value: 320, configurable: true })
+    Object.defineProperty(el, 'clientWidth', { value: 120, configurable: true })
+    window.dispatchEvent(new Event('resize'))
+    rerender(<BoardTitle text="Graph around memory Synthetic graph memory" />)
+    await waitFor(() =>
+      expect(el.getAttribute('title')).toBe('Graph around memory Synthetic graph memory'),
+    )
+  })
+})
 
 function commonRoutes(writes = false, sessions = false, activity = false): RouteStub[] {
   return [

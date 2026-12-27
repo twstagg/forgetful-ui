@@ -80,6 +80,8 @@ export interface GraphRoute extends MemoryQuery {
    * pushes a history entry, so Back/Forward restore surfaces too.
    */
   boardPlanId: number | null
+  /** Task-board display: `eclipse` covers the canvas (default), `stacked` sits under it. */
+  boardMode: 'eclipse' | 'stacked'
   inViewParam: boolean | null
   streamParam: boolean | null
   liveParam: boolean | null
@@ -364,6 +366,7 @@ function graphRouteFromParams(params: URLSearchParams, query: string): GraphRout
     planView: params.get('planView') === 'deps' ? 'deps' : 'board',
     streamOpen: params.get('stream') === '1',
     boardPlanId: optionalPositiveInt(params.get('board')),
+    boardMode: params.get('boardMode') === 'stacked' ? 'stacked' : 'eclipse',
     inViewParam: params.get('inview') === '1' ? true : params.get('inview') === '0' ? false : null,
     streamParam: params.get('stream') === '1' ? true : params.get('stream') === '0' ? false : null,
     liveParam: params.get('live') === '0' ? false : params.get('live') === '1' ? true : null,
@@ -744,6 +747,7 @@ export function graphHref(params: {
   planView?: PlansView
   streamOpen?: boolean
   boardPlanId?: number | null
+  boardMode?: 'eclipse' | 'stacked'
   inViewParam?: boolean | null
   streamParam?: boolean | null
   liveParam?: boolean | null
@@ -788,6 +792,7 @@ export function graphHref(params: {
     stream:
       params.streamParam === true || (params.streamParam == null && params.streamOpen) ? '1' : null,
     board: params.boardPlanId ?? null,
+    boardMode: params.boardMode === 'stacked' ? 'stacked' : null,
     // Defaults are omitted: in-view defaults open, so only the
     // closed state is written.
     inview: params.inViewParam === false ? '0' : null,
@@ -818,6 +823,7 @@ export function graphHref(params: {
         // Surface state carries too: an anchor built for one record
         // must not silently close the board or panels behind it.
         ['board', params.boardPlanId !== undefined],
+        ['boardMode', params.boardMode !== undefined],
         ['inview', params.inViewParam !== undefined],
         ['stream', params.streamParam !== undefined || params.streamOpen !== undefined],
         ['live', params.liveParam !== undefined],
@@ -868,6 +874,7 @@ export function graphRouteHref(
     planView?: PlansView
     streamOpen?: boolean
     boardPlanId?: number | null
+    boardMode?: 'eclipse' | 'stacked'
     inViewParam?: boolean | null
     streamParam?: boolean | null
     liveParam?: boolean | null
@@ -915,6 +922,7 @@ export function graphRouteHref(
     planView: overrides.planView ?? route.planView,
     streamOpen: overrides.streamOpen ?? route.streamOpen,
     boardPlanId: overrides.boardPlanId === undefined ? route.boardPlanId : overrides.boardPlanId,
+    boardMode: overrides.boardMode ?? route.boardMode,
     inViewParam: overrides.inViewParam === undefined ? route.inViewParam : overrides.inViewParam,
     streamParam: overrides.streamParam === undefined ? route.streamParam : overrides.streamParam,
     liveParam: overrides.liveParam === undefined ? route.liveParam : overrides.liveParam,
