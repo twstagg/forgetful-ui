@@ -45,7 +45,7 @@ export function GraphCanvasPanel({
   loading = false,
   depth,
   accessHighlightId = null,
-  onNodeDoubleClick,
+  onNodeFocusGesture,
 }: {
   nodes: GraphNodeRecord[]
   edges: SubgraphEdge[]
@@ -57,7 +57,7 @@ export function GraphCanvasPanel({
   loading?: boolean
   depth?: number
   accessHighlightId?: string | null
-  onNodeDoubleClick?: (id: string, shiftKey: boolean) => void
+  onNodeFocusGesture?: (id: string, gesture: 'focus' | 'queue') => void
 }) {
   return (
     <div className="absolute inset-0" aria-busy={loading || undefined}>
@@ -82,7 +82,7 @@ export function GraphCanvasPanel({
           loading={loading}
           depth={depth}
           accessHighlightId={accessHighlightId}
-          onNodeDoubleClick={onNodeDoubleClick}
+          onNodeFocusGesture={onNodeFocusGesture}
         />
       </Suspense>
       {loading && (
@@ -640,7 +640,7 @@ export function GraphBoardSection({
   focuses = [],
   pendingFocuses = [],
   onRemoveFocus,
-  onNodeDoubleClick,
+  onNodeFocusGesture,
   onLoadModeChange,
   onBatchSizeChange,
   focusDetailLabel,
@@ -697,7 +697,7 @@ export function GraphBoardSection({
   /** Shift-queued anchors awaiting the Shift release commit. */
   pendingFocuses?: GraphFocus[]
   onRemoveFocus?: (focus: GraphFocus) => void
-  onNodeDoubleClick?: (id: string, shiftKey: boolean) => void
+  onNodeFocusGesture?: (id: string, gesture: 'focus' | 'queue') => void
   onLoadModeChange?: (mode: GraphLoadMode) => void
   onBatchSizeChange?: (batchSize: number) => void
   focusDetailLabel?: string | null
@@ -774,7 +774,7 @@ export function GraphBoardSection({
               theme={theme}
               loading={graphLoading}
               accessHighlightId={accessHighlightId}
-              onNodeDoubleClick={onNodeDoubleClick}
+              onNodeFocusGesture={onNodeFocusGesture}
               depth={route.depth}
             />
           </div>
@@ -809,6 +809,11 @@ export function GraphBoardSection({
             {effectiveNode === null && !sessionInspectorActive && (
               <p className="pointer-events-none text-[11px] text-ink-soft">
                 Select a node to inspect its record.
+              </p>
+            )}
+            {focuses.length === 0 && pendingFocuses.length === 0 && (
+              <p className="pointer-events-none text-[11px] text-ink-soft">
+                Shift-click a node to focus its neighbourhood. Ctrl-click to queue several.
               </p>
             )}
           </div>
