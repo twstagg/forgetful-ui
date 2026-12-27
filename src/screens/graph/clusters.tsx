@@ -648,7 +648,8 @@ export function BoardTopControls({
   onToggleStreamPanel?: () => void
   onToggleInView?: () => void
   // Canvas layout modes (see GraphCanvas): freeze pins every node;
-  // spread pulls projects into lobes. Pressed state is the visible
+  // spread fans projects out by their cross-link coupling. Pressed
+  // state is the visible
   // indicator, plus a tinted face while active.
   layoutFrozen?: boolean
   layoutSpread?: boolean
@@ -852,7 +853,7 @@ export function BoardTopControls({
         title={
           layoutSpread
             ? 'Unspread — back to the default arrangement'
-            : 'Spread by project — separate project lobes'
+            : 'Spread by project — fan projects apart by their cross-links'
         }
         style={layoutSpread ? { backgroundColor: 'var(--color-teal-soft)' } : undefined}
         onClick={onToggleLayoutSpread}
