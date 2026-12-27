@@ -368,11 +368,12 @@ export default function SkillsScreen({
                       New skill
                     </button>
                   )}
-                  {writeMode && !showImport && (
+                  {writeMode && (
                     <button
                       type="button"
                       className="btn-compact"
-                      onClick={() => setShowImport(true)}
+                      aria-expanded={showImport}
+                      onClick={() => setShowImport((value) => !value)}
                     >
                       Import skill
                     </button>

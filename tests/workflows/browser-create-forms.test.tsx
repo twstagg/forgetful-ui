@@ -229,6 +229,40 @@ describe('unified browser create forms', () => {
     await assertCreateFormContract('New skill', 'New skill')
   })
 
+  it('skills import: opener persists while open, submit has a distinct name, close dismisses', async () => {
+    installFetchStub(commonRoutes())
+    const user = userEvent.setup()
+    render(
+      <SkillsScreen
+        route={{
+          kind: 'skills',
+          page: 1,
+          skillId: null,
+          projectId: null,
+          importanceMin: null,
+          q: null,
+        }}
+        capabilities={capabilities}
+        retryCapabilities={() => undefined}
+        writesAdvertised={true}
+        listOnly={true}
+      />,
+    )
+    const opener = await screen.findByRole('button', { name: 'Import skill' })
+    await user.click(opener)
+    const form = await screen.findByRole('form', { name: 'Import skill' })
+    // Opener stays visible and expanded; submit is unambiguously named.
+    expect(screen.getByRole('button', { name: 'Import skill' })).toBeVisible()
+    expect(opener).toHaveAttribute('aria-expanded', 'true')
+    expect(within(form).getByRole('button', { name: 'Import' })).toBeInTheDocument()
+    expect(within(form).queryByRole('button', { name: 'Import skill' })).not.toBeInTheDocument()
+    await user.click(
+      within(form.parentElement as HTMLElement).getByRole('button', { name: /close/i }),
+    )
+    expect(screen.queryByRole('form', { name: 'Import skill' })).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Import skill' })).toBeVisible()
+  })
+
   it('entities: form below filters, button persists, close dismisses', async () => {
     installFetchStub(commonRoutes())
     render(

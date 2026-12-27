@@ -265,7 +265,7 @@ describe('Skill write mode', () => {
       target: { value: '---\nname: imported-skill\n---\n# Body' },
     })
     void markdown
-    await user.click(screen.getByRole('button', { name: 'Import skill' }))
+    await user.click(screen.getByRole('button', { name: 'Import' }))
     expect(await screen.findByText(/Imported imported-skill/)).toBeInTheDocument()
     expect(screen.getByText('Imported with a warning.')).toBeInTheDocument()
     const posts = (globalThis.fetch as ReturnType<typeof vi.fn>).mock.calls.filter(
@@ -296,7 +296,7 @@ describe('Skill write mode', () => {
     fireEvent.change(screen.getByLabelText('Skill markdown'), {
       target: { value: 'not frontmatter' },
     })
-    await user.click(screen.getByRole('button', { name: 'Import skill' }))
+    await user.click(screen.getByRole('button', { name: 'Import' }))
     const alert = await within(
       await screen.findByRole('complementary', { name: 'Collections dock' }),
     ).findByRole('alert')
@@ -327,7 +327,7 @@ describe('Skill write mode', () => {
     await waitFor(() =>
       expect(screen.getByLabelText('Skill markdown')).toHaveValue('# Picked body'),
     )
-    await user.click(screen.getByRole('button', { name: 'Import skill' }))
+    await user.click(screen.getByRole('button', { name: 'Import' }))
     expect(await screen.findByText(/Imported picked-skill/)).toBeInTheDocument()
     const posts = bodies('POST')
     expect(posts).toHaveLength(1)
@@ -361,7 +361,7 @@ describe('Skill write mode', () => {
     render(<App />)
     const user = userEvent.setup()
     await user.click(await screen.findByRole('button', { name: 'Import skill' }))
-    await user.click(screen.getByRole('button', { name: 'Import skill' }))
+    await user.click(screen.getByRole('button', { name: 'Import' }))
     const alert = await within(
       await screen.findByRole('complementary', { name: 'Collections dock' }),
     ).findByRole('alert')
@@ -394,7 +394,7 @@ describe('Skill write mode', () => {
     fireEvent.change(screen.getByLabelText('Metadata'), { target: { value: '{"author":"me"}' } })
     await user.type(screen.getByLabelText('Tags'), 'fixture, skill')
     await user.type(screen.getByLabelText('Project id'), '7')
-    await user.click(screen.getByRole('button', { name: 'Import skill' }))
+    await user.click(screen.getByRole('button', { name: 'Import' }))
     expect(await screen.findByText(/Imported imported-skill/)).toBeInTheDocument()
     const posts = bodies('POST')
     expect(posts).toHaveLength(1)
@@ -428,7 +428,7 @@ describe('Skill write mode', () => {
     await user.click(await screen.findByRole('button', { name: 'Import skill' }))
     const pasted = '---\nname: imported-skill\ndescription: Imported skill.\n---\n# Body'
     fireEvent.change(screen.getByLabelText('Skill markdown'), { target: { value: pasted } })
-    await user.click(screen.getByRole('button', { name: 'Import skill' }))
+    await user.click(screen.getByRole('button', { name: 'Import' }))
     expect(await screen.findByText(/Imported imported-skill/)).toBeInTheDocument()
     expect(bodies('POST')).toEqual([{ skill_md: pasted, importance: 7 }])
   })
@@ -451,7 +451,7 @@ describe('Skill write mode', () => {
       target: { value: '---\nname: BAD NAME\ndescription: Broken.\n---\n# Body' },
     })
     await user.type(screen.getByLabelText('License'), 'MIT')
-    await user.click(screen.getByRole('button', { name: 'Import skill' }))
+    await user.click(screen.getByRole('button', { name: 'Import' }))
     const alert = await within(
       await screen.findByRole('complementary', { name: 'Collections dock' }),
     ).findByRole('alert')
