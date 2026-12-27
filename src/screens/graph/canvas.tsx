@@ -29,6 +29,7 @@ import {
   capNoticeText,
   formatGraphCount,
   type GraphLayoutState,
+  clampBoardSplitPct,
   graphRouteHref,
   memoryQueryContext,
   sentenceCase,
@@ -523,6 +524,7 @@ function TaskBoardSurface({
       tabIndex={-1}
       data-plan-stage
       data-board-mode={boardMode}
+      id="task-board-surface"
       style={stacked ? { height: `${boardSizePct}%` } : undefined}
       className={
         stacked
@@ -574,21 +576,6 @@ function TaskBoardSurface({
             <StackModeIcon className="h-4 w-4" />
           )}
         </button>
-        {stacked && (
-          <label className="flex items-center gap-2 text-[11px] font-medium text-ink-soft">
-            Board size
-            <input
-              type="range"
-              min={20}
-              max={85}
-              step={5}
-              value={boardSizePct}
-              aria-label="Board size"
-              onChange={(event) => onBoardSizeChange?.(Number(event.target.value))}
-              className="w-36 accent-teal"
-            />
-          </label>
-        )}
         {boardDetailLabel && (
           <button
             type="button"
@@ -724,10 +711,44 @@ export function GraphBoardSection({
   onDismissNotice: () => void
   onClearProjectFilter: () => void
 }) {
-  // Stacked board's share of the canvas column height; session
-  // state on this section, so it survives mode toggles while the
-  // board session lasts.
-  const [boardSizePct, setBoardSizePct] = useState(50)
+  // Stacked board's share of the canvas column height, persisted
+  // in the graph layout (so the canvas reset restores 50% with
+  // every other column measure).
+  const boardSizePct = layout.boardSplitPct ?? 50
+  const setBoardSizePct = (pct: number) =>
+    setLayout((current) => ({ ...current, boardSplitPct: clampBoardSplitPct(pct) }))
+  const onBoardSplitPointerDown = (event: React.PointerEvent<HTMLDivElement>) => {
+    if (event.button !== 0) return
+    event.preventDefault()
+    const section = event.currentTarget.closest('section')
+    const containerHeight = section?.getBoundingClientRect().height || window.innerHeight
+    const startY = event.clientY
+    const startPct = boardSizePct
+    const move = (pointerEvent: PointerEvent) => {
+      pointerEvent.preventDefault()
+      setBoardSizePct(startPct - ((pointerEvent.clientY - startY) / containerHeight) * 100)
+    }
+    const stop = () => {
+      window.removeEventListener('pointermove', move)
+      window.removeEventListener('pointerup', stop)
+      window.removeEventListener('pointercancel', stop)
+    }
+    window.addEventListener('pointermove', move)
+    window.addEventListener('pointerup', stop)
+    window.addEventListener('pointercancel', stop)
+  }
+  const onBoardSplitKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
+    let next = boardSizePct
+    if (event.key === 'ArrowDown') next = boardSizePct - 2
+    else if (event.key === 'ArrowUp') next = boardSizePct + 2
+    else if (event.key === 'PageDown') next = boardSizePct - 10
+    else if (event.key === 'PageUp') next = boardSizePct + 10
+    else if (event.key === 'Home') next = 20
+    else if (event.key === 'End') next = 85
+    else return
+    event.preventDefault()
+    setBoardSizePct(next)
+  }
   const resolvedBoardMode = boardMode ?? route.boardMode
   const boardEclipsed =
     boardPlanId !== null && boardPlanId !== undefined && resolvedBoardMode !== 'stacked'
@@ -869,6 +890,24 @@ export function GraphBoardSection({
           </div>
         )}
       </div>
+      {!boardEclipsed && boardPlanId !== null && boardPlanId !== undefined && (
+        <div
+          role="separator"
+          aria-orientation="horizontal"
+          aria-label="Resize board"
+          aria-controls="task-board-surface"
+          aria-valuemin={20}
+          aria-valuemax={85}
+          aria-valuenow={Math.round(boardSizePct)}
+          aria-valuetext={`${Math.round(boardSizePct)}% board`}
+          tabIndex={0}
+          onPointerDown={onBoardSplitPointerDown}
+          onKeyDown={onBoardSplitKeyDown}
+          className="group relative z-10 flex h-2.5 shrink-0 cursor-row-resize touch-none items-center justify-center outline-none hover:bg-teal/20 focus-visible:outline-2 focus-visible:outline-teal-300"
+        >
+          <span className="h-px w-full bg-line-dark group-hover:bg-teal" />
+        </div>
+      )}
       {boardPlanId !== null && boardPlanId !== undefined && (
         <TaskBoardSurface
           liveFrames={boardFrames}

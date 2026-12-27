@@ -3,7 +3,6 @@ import { getPlan, listTasks } from '../../api/client'
 import type { ActivityStreamFrame, TaskSummaryRecord } from '../../api/types'
 import { ErrorPanel } from '../../components/Feedback'
 import PlanDependencyGraph from '../../components/PlanDependencyGraph'
-import { TaskCreateForm } from '../../components/TaskWrite'
 import { useApiData } from '../../hooks/useApiData'
 import { useWriteMode } from '../../hooks/useWriteMode'
 import { collectResourcePages } from '../../lib/resourcePages'
@@ -37,7 +36,6 @@ export function PlanBoardSection({
   liveFrames?: readonly ActivityStreamFrame[]
 }) {
   const writeMode = useWriteMode(writesAdvertised)
-  const [showCreate, setShowCreate] = useState(false)
   const plan = useApiData(`plan-${planId}-0`, (signal) => getPlan(planId, signal), canRead)
   const planReady = plan.state.status === 'ready' && plan.state.data.id === planId
   const tasks = useApiData(
@@ -200,11 +198,6 @@ export function PlanBoardSection({
         </p>
         <div className="flex items-center gap-2">
           {taskData && <span className="text-[10px] text-muted">{patchedTotal} total</span>}
-          {writeMode && !showCreate && (
-            <button type="button" className="btn-secondary" onClick={() => setShowCreate(true)}>
-              New task
-            </button>
-          )}
           <button
             type="button"
             onClick={() => tasks.retry()}
@@ -215,19 +208,6 @@ export function PlanBoardSection({
           </button>
         </div>
       </div>
-      {writeMode && showCreate && (
-        <div className="border-b border-line px-3 py-2.5">
-          <TaskCreateForm
-            planId={planId}
-            onCreated={(result) => {
-              setShowCreate(false)
-              tasks.retry()
-              onRecordCreated?.('task', result.id, result.title)
-            }}
-            onWriteRefused={() => undefined}
-          />
-        </div>
-      )}
       {taskData === null ? (
         tasks.state.status === 'error' ? (
           <ErrorPanel

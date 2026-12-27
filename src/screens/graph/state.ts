@@ -411,6 +411,7 @@ export function graphLayoutDefaults(): GraphLayoutState {
     leftWidth: width,
     rightWidth: width,
     streamOpen: false,
+    boardSplitPct: 50,
     // On phones the board is primary: the status region starts
     // closed so its toggle stays reachable on the canvas.
     inViewOpen: !isMobile,
@@ -427,6 +428,13 @@ export interface GraphLayoutState {
   rightWidth: number
   streamOpen: boolean
   inViewOpen: boolean
+  /** Stacked task-board share of the canvas column height, percent. */
+  boardSplitPct?: number
+}
+
+/** Clamp for the stacked board split percent (its slider/handle range). */
+export function clampBoardSplitPct(value: number): number {
+  return Math.min(85, Math.max(20, value))
 }
 
 export function readGraphLayout(): GraphLayoutState {
@@ -469,6 +477,10 @@ export function readGraphLayout(): GraphLayoutState {
           : fallback.rightWidth,
       streamOpen: parsed.streamOpen === true,
       inViewOpen: parsed.inViewOpen !== false,
+      boardSplitPct:
+        typeof parsed.boardSplitPct === 'number' && Number.isFinite(parsed.boardSplitPct)
+          ? clampBoardSplitPct(parsed.boardSplitPct)
+          : fallback.boardSplitPct,
     }
     if (fromLegacyV4) {
       try {
