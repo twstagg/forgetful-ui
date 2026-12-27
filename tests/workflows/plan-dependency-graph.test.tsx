@@ -852,6 +852,25 @@ describe('a task can always reach its plan (B4 item one)', () => {
     expect(within(stageEl() as HTMLElement).getAllByText('Task board')).toHaveLength(1)
   })
 
+  it('plan detail does not render the Board/Dependencies toggle; the task board does', async () => {
+    Object.defineProperty(window, 'innerWidth', { value: 1440, configurable: true })
+    window.history.replaceState(null, '', '/#/graph?browser=plans&types=memory,project,plan,task')
+    installGraphPlanningStub()
+    const user = userEvent.setup()
+    render(<App />)
+    await user.click(await screen.findByRole('link', { name: /Dependency plan/ }))
+    expect(await screen.findByRole('heading', { name: 'Dependency plan' })).toBeInTheDocument()
+    const detail = document.querySelector('#detail-surface') as HTMLElement
+    expect(within(detail).queryByRole('link', { name: 'Board' })).not.toBeInTheDocument()
+    expect(within(detail).queryByRole('link', { name: 'Dependencies' })).not.toBeInTheDocument()
+    // The board stays reachable from the surviving Open action...
+    await user.click(screen.getByRole('button', { name: 'Open task board' }))
+    const stage = stageEl() as HTMLElement
+    // ...and carries the toggle itself.
+    expect(within(stage).getByRole('link', { name: 'Board' })).toBeInTheDocument()
+    expect(within(stage).getByRole('link', { name: 'Dependencies' })).toBeInTheDocument()
+  })
+
   it('reopen badge appears when the plan detail is closed beside an open board', async () => {
     Object.defineProperty(window, 'innerWidth', { value: 1440, configurable: true })
     window.history.replaceState(null, '', '/#/graph?browser=plans&types=memory,project,plan,task')

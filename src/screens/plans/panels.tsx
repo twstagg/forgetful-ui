@@ -122,22 +122,6 @@ export function PlanDetailPanel({
   const projectName =
     project.state.status === 'ready' ? project.state.data.name : `Project #${planRecord.project_id}`
   const taskCount = planRecord.task_count ?? 0
-  const depsViewHref = plansHref({
-    planId,
-    taskId: null,
-    page: route.page,
-    projectId: route.projectId,
-    status: route.status,
-    view: 'deps',
-  })
-  const boardViewHref = plansHref({
-    planId,
-    taskId: null,
-    page: route.page,
-    projectId: route.projectId,
-    status: route.status,
-    view: 'board',
-  })
   const refresh = (): void => {
     plan.retry()
     project.retry()
@@ -168,31 +152,6 @@ export function PlanDetailPanel({
             <span className="chip bg-canvas text-ink-soft">{taskCount} tasks</span>
           </div>
           <div className="mt-3 flex flex-wrap items-center gap-2">
-            <fieldset className="inline-flex overflow-hidden rounded border border-line p-0">
-              <legend className="sr-only">Plan view</legend>
-              <a
-                href={boardViewHref}
-                data-plan-view="board"
-                aria-current={route.view === 'board' ? 'true' : undefined}
-                className={`
-              px-3 py-1.5 text-[11px] font-medium
-              ${route.view === 'board' ? 'bg-teal-soft text-teal-ink' : 'bg-panel text-ink-soft'}
-            `}
-              >
-                Board
-              </a>
-              <a
-                href={depsViewHref}
-                data-plan-view="deps"
-                aria-current={route.view === 'deps' ? 'true' : undefined}
-                className={`
-              border-l border-line px-3 py-1.5 text-[11px] font-medium
-              ${route.view === 'deps' ? 'bg-teal-soft text-teal-ink' : 'bg-panel text-ink-soft'}
-            `}
-              >
-                Dependencies
-              </a>
-            </fieldset>
             <button type="button" onClick={refresh} className="btn-secondary">
               Refresh plan
             </button>
