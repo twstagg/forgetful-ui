@@ -593,6 +593,16 @@ function GraphShellOverview({
   // canvas affordance writes browserId like any selection, so the
   // address stays truthful and Back steps back out of it.
   const focusNodeId = focus !== null ? `${focus.type}_${focus.id}` : null
+  // Reopen badge for a board whose plan detail is not showing:
+  // styled like the focused-node detail pill in the top bar.
+  const boardDetailOpen =
+    boardPlanId !== null &&
+    (effectiveNode?.type === 'plan' || (effectiveNode === null && focus?.type === 'plan'))
+  const boardDetailLabel =
+    boardPlanId !== null && !boardDetailOpen ? 'Show plan detail' : null
+  const showBoardDetail = useCallback(() => {
+    if (boardPlanId !== null) handleBackToPlan(boardPlanId)
+  }, [handleBackToPlan, boardPlanId])
   const focusDetailLabel =
     isFocused && focus !== null && selectedNodeId !== focusNodeId
       ? `Show ${nodeFocusLabel(focus.type, focus.id)} detail`
@@ -893,6 +903,8 @@ function GraphShellOverview({
             boardPlanId={boardPlanId}
             boardMode={route.boardMode}
             boardFrames={boardFrames}
+            boardDetailLabel={boardDetailLabel}
+            onShowBoardDetail={showBoardDetail}
             focusDetailLabel={focusDetailLabel}
             onShowFocusDetail={handleShowFocusDetail}
             writesAdvertised={writesAdvertised}
