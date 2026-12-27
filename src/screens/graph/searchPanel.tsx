@@ -30,7 +30,7 @@ import {
   projectsHref,
   skillsHref,
 } from '../../router'
-import { typeDisabledByCapability } from './clusters'
+import { HoverTooltipText, typeDisabledByCapability } from './clusters'
 
 const RESULT_LIMIT = 10
 
@@ -38,6 +38,7 @@ interface SearchHit {
   id: number
   title: string
   meta: string
+  obsolete?: boolean
 }
 
 interface SearchSection {
@@ -54,11 +55,13 @@ function ResultButton({
   type,
   title,
   meta,
+  obsolete = false,
   onSelect,
 }: {
   type: GraphNodeType
   title: string
   meta: string
+  obsolete?: boolean
   onSelect: () => void
 }) {
   // The same flat row anatomy as the in-view and activity lists:
@@ -75,7 +78,13 @@ function ResultButton({
           className="h-2 w-2 shrink-0 rounded-full"
           style={{ backgroundColor: `var(--node-${type})` }}
         />
-        <span className="min-w-0 flex-1 truncate text-[12px] font-medium text-ink">{title}</span>
+        <HoverTooltipText
+          text={title}
+          className="flex-1 text-[12px] font-medium text-ink"
+        />
+        {obsolete && (
+          <span className="shrink-0 text-[10px] font-medium text-copper">Obsolete</span>
+        )}
         <span className="shrink-0 text-[10px] text-muted-dark normal-case">{meta}</span>
       </button>
     </li>
@@ -190,6 +199,7 @@ export function SearchPanel({
                   id: m.id,
                   title: m.title,
                   meta: `${m.importance} importance`,
+                  obsolete: m.is_obsolete ?? false,
                 })),
                 total: data.total,
               }
@@ -444,6 +454,7 @@ export function SearchPanel({
             value={searchInput}
             onChange={(event) => setSearchInput(event.target.value)}
             placeholder="Search selected node types"
+            title="Search selected node types"
             className="field min-w-0 flex-1"
           />
           <button type="submit" aria-label="Apply search" className="btn-compact">
@@ -518,6 +529,7 @@ export function SearchPanel({
                         type={type}
                         title={hit.title}
                         meta={hit.meta}
+                        obsolete={hit.obsolete}
                         onSelect={() =>
                           onSelectResult
                             ? onSelectResult(type, hit.id, hit.title)

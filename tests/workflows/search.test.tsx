@@ -33,6 +33,34 @@ beforeEach(() => {
   window.localStorage.clear()
 })
 
+describe('graph search obsolete indicator', () => {
+  it('marks obsolete memory hits with the same Obsolete indicator as the memory browser', async () => {
+    window.history.replaceState(null, '', '/#/graph?browser=search&q=acme&types=memory')
+    installFetchStub([
+      ...connectionRoutes,
+      {
+        match: '/api/v1/memories',
+        handler: (request) =>
+          echoPageResponse(
+            [
+              memory(101, { title: 'Acme obsolete hit', is_obsolete: true }),
+              memory(102, { title: 'Acme fresh hit', is_obsolete: false }),
+            ],
+            request,
+            'memories',
+            2,
+          ),
+      },
+    ])
+    render(<App />)
+    expect(await screen.findByRole('button', { name: /Acme obsolete hit/ })).toBeInTheDocument()
+    const obsoleteMarks = screen.getAllByText('Obsolete')
+    expect(obsoleteMarks).toHaveLength(1)
+    expect(obsoleteMarks[0]?.className).toContain('text-copper')
+    expect(screen.getByRole('button', { name: /Acme fresh hit/ })).toBeInTheDocument()
+  })
+})
+
 describe('legacy search address', () => {
   it('parses to the search panel with the query as a graph parameter', () => {
     const route = parseRoute('#/search?q=acme')

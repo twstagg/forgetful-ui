@@ -727,6 +727,18 @@ describe('timeline overlay', () => {
     expect(screen.getByText(/2 nodes/)).toBeInTheDocument()
   })
 
+  it('memory browser search input fits its full placeholder and tooltips it', async () => {
+    window.history.replaceState(null, '', '/#/graph?browser=memories')
+    installFetchStub(shellRoutes(false, false, true))
+    render(<App />)
+    const search = await screen.findByLabelText(/Search memories/i)
+    expect(search).toHaveAttribute('placeholder', 'Search title, content, context')
+    // Wide enough that the placeholder is not clipped where the
+    // column allows, and hover reveals the full text regardless.
+    expect(search.className).toContain('min-w-[13rem]')
+    expect(search).toHaveAttribute('title', 'Search title, content, context')
+  })
+
   it('shows created, updated and deleted live writes in the graph without a reload', async () => {
     const eventSource = installEventSourceMock()
     window.history.replaceState(null, '', '/#/graph')
