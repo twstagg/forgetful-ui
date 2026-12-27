@@ -2768,8 +2768,21 @@ describe('right column split', () => {
     expect(saved.streamPct).toBe(44)
     await user.keyboard('{End}')
     expect(separator).toHaveAttribute('aria-valuenow', '85')
-    await user.click(screen.getByRole('button', { name: 'Reset panel split' }))
-    expect(separator).toHaveAttribute('aria-valuenow', '50')
+    // No per-split reset button: the canvas reset control restores
+    // every split (activity and stacked board) to its default.
+    expect(screen.queryByRole('button', { name: 'Reset panel split' })).not.toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Reset layout' }))
+    // Defaults also close the stream panel, so the separator leaves
+    // the document; the persisted split values are the proof.
+    expect(
+      screen.queryByRole('separator', { name: 'Resize activity and in-view panels' }),
+    ).not.toBeInTheDocument()
+    const reset = JSON.parse(window.localStorage.getItem('forgetful-ui.graph-layout') ?? '{}') as {
+      streamPct?: number
+      boardSplitPct?: number
+    }
+    expect(reset.streamPct).toBe(50)
+    expect(reset.boardSplitPct).toBe(50)
   })
 
   it('caps relationship type chips with a more chip', async () => {

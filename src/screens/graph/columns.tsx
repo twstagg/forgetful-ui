@@ -714,16 +714,6 @@ export function RightColumn({
           >
             <span className="h-1 w-10 rounded-full bg-line group-hover:bg-teal-300" />
           </div>
-          <button
-            type="button"
-            className="absolute top-1/2 right-1 inline-flex h-5 w-5 -translate-y-1/2 items-center justify-center rounded text-muted-dark hover:bg-surface-raised/60 hover:text-ink focus-visible:outline-2 focus-visible:outline-teal-300"
-            aria-label="Reset panel split"
-            title="Reset panel split"
-            onPointerDown={(event) => event.stopPropagation()}
-            onClick={() => setStreamPct(50)}
-          >
-            <ResetIcon className="h-3.5 w-3.5" />
-          </button>
         </div>
       )}
       {showInView && (
