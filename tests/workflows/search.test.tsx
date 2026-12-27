@@ -81,12 +81,70 @@ describe('legacy search address', () => {
     expect(route.kind).toBe('graph')
     if (route.kind !== 'graph') throw new Error('expected graph route')
     expect(route.browser).toBe('search')
-    expect(route.q).toBe('acme')
+    expect(route.searchQ).toBe('acme')
+    expect(route.q).toBeNull()
     expect(route.focus).toBeNull()
   })
 
+  it('keeps graph search sq separate from the memories browser q', async () => {
+    window.history.replaceState(null, '', '/#/graph?browser=memories&q=alpha')
+    installFetchStub([
+      ...connectionRoutes,
+      {
+        match: '/api/v1/memories',
+        handler: (request) =>
+          echoPageResponse([memory(101, { title: 'Alpha memory' })], request, 'memories', 1),
+      },
+      {
+        match: '/api/v1/graph',
+        handler: () =>
+          jsonResponse({
+            nodes: [
+              {
+                id: 'memory_101',
+                type: 'memory',
+                label: 'Alpha memory',
+                data: { id: 101, importance: 5 },
+              },
+            ],
+            edges: [],
+            meta: {
+              memory_count: 1,
+              total_memory_count: 1,
+              offset: 0,
+              limit: 100,
+              has_more: false,
+              entity_count: 0,
+              project_count: 0,
+              document_count: 0,
+              code_artifact_count: 0,
+              file_count: 0,
+              skill_count: 0,
+              plan_count: 0,
+              task_count: 0,
+              edge_count: 0,
+            },
+          }),
+      },
+    ])
+    render(<App />)
+    const user = userEvent.setup()
+    await screen.findByRole('region', { name: 'Graph canvas' })
+    await user.keyboard('/')
+    const search = await screen.findByLabelText('Search selected node types')
+    await user.type(search, 'beta')
+    await user.keyboard('{Enter}')
+    await waitFor(() => expect(window.location.hash).toContain('sq=beta'))
+    expect(window.location.hash).toContain('q=alpha')
+    await user.click(screen.getByRole('button', { name: 'Close Search panel' }))
+    await waitFor(() => expect(window.location.hash).not.toContain('sq='))
+    expect(window.location.hash).not.toContain('browser=search')
+    // The memories browser query survives untouched.
+    expect(window.location.hash).toContain('q=alpha')
+  })
+
   it('searches only the selected node types', async () => {
-    window.history.replaceState(null, '', '/#/graph?browser=search&q=acme&types=memory')
+    window.history.replaceState(null, '', '/#/graph?browser=search&sq=acme&types=memory')
     const fetcher = installFetchStub([
       ...connectionRoutes,
       {
@@ -107,11 +165,42 @@ describe('legacy search address', () => {
     )
   })
 
+  it('graph search memory hits follow graphObsolete=only', async () => {
+    window.history.replaceState(
+      null,
+      '',
+      '/#/graph?browser=search&sq=acme&types=memory&graphObsolete=only',
+    )
+    const fetcher = installFetchStub([
+      ...connectionRoutes,
+      {
+        match: '/api/v1/memories',
+        handler: (request) =>
+          echoPageResponse(
+            [
+              memory(101, { title: 'Acme live memory', is_obsolete: false }),
+              memory(102, { title: 'Acme retired memory', is_obsolete: true }),
+            ],
+            request,
+            'memories',
+            2,
+          ),
+      },
+    ])
+    render(<App />)
+    expect(await screen.findByRole('button', { name: /Acme retired memory/ })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /Acme live memory/ })).not.toBeInTheDocument()
+    const memoryRequest = fetcher.requests.find(
+      (request) => request.url.pathname === '/api/v1/memories',
+    )
+    expect(memoryRequest?.url.searchParams.get('include_obsolete')).toBe('true')
+  })
+
   it('searches every selected type, grouped with totals', async () => {
     window.history.replaceState(
       null,
       '',
-      '/#/graph?browser=search&q=acme&types=memory,project,entity,document,code_artifact,file,skill,plan,task',
+      '/#/graph?browser=search&sq=acme&types=memory,project,entity,document,code_artifact,file,skill,plan,task',
     )
     installFetchStub([
       {
