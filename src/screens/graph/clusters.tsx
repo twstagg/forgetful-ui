@@ -497,7 +497,7 @@ export function BoardTopControls({
   onShowFocusDetail?: () => void
 }) {
   const rootRef = useRef<HTMLDivElement | null>(null)
-  const leftGroupRef = useRef<HTMLDivElement | null>(null)
+  const centerRef = useRef<HTMLDivElement | null>(null)
   const [rowWidth, setRowWidth] = useState(0)
   // Measure before first paint so narrow widths never flash the
   // inline row before collapsing to the menu.
@@ -536,12 +536,13 @@ export function BoardTopControls({
   useLayoutEffect(() => {
     if (compact) return
     const root = rootRef.current
-    const left = leftGroupRef.current
-    if (!root || !left || root.clientWidth <= 0) return
-    // The left group shrinks internally (min-w-0) instead of
-    // pushing the row wider, so its own scroll overflow is the
-    // clipping signal; extrapolate the full content width from it.
-    const overflowPx = Math.max(0, left.scrollWidth - left.clientWidth)
+    const center = centerRef.current
+    if (!root || !center || root.clientWidth <= 0) return
+    // The centered controls group shrinks internally (min-w-0)
+    // instead of pushing the row wider, so its own scroll overflow
+    // is the clipping signal (the title zone truncates on its own
+    // and never latches the menu); extrapolate from it.
+    const overflowPx = Math.max(0, center.scrollWidth - center.clientWidth)
     const rootOverflowPx = Math.max(0, root.scrollWidth - root.clientWidth)
     const extra = Math.max(overflowPx, rootOverflowPx)
     if (extra > 4) {
@@ -700,12 +701,18 @@ export function BoardTopControls({
       ref={rootRef}
       className="pointer-events-none absolute inset-x-0 top-0 z-20 flex flex-nowrap items-center gap-x-3 px-3 pt-2"
     >
-      <div ref={leftGroupRef} className="flex min-w-0 flex-nowrap items-center gap-x-3">
+      <div data-topbar-zone="title" className="flex min-w-0 flex-nowrap items-center">
         {isFocused && focus !== null ? (
           <BoardTitle heading text={`Graph around ${nodeFocusLabel(focus.type, focus.id)}`} />
         ) : (
           <BoardTitle text="Graph overview" />
         )}
+      </div>
+      <div
+        ref={centerRef}
+        data-topbar-zone="controls"
+        className="flex min-w-0 flex-1 justify-center"
+      >
         {!compact && (
           <GraphControlCluster
             mode={isFocused ? 'focused' : 'overview'}
@@ -721,7 +728,10 @@ export function BoardTopControls({
           />
         )}
       </div>
-      <div className="pointer-events-auto relative ml-auto flex h-8 flex-none items-center gap-0.5">
+      <div
+        data-topbar-zone="tools"
+        className="pointer-events-auto relative flex h-8 flex-none items-center gap-0.5"
+      >
         {!showMenu ? (
           inlineActions
         ) : (
