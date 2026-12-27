@@ -731,6 +731,26 @@ describe('timeline overlay', () => {
     expect(screen.getByText(/2 nodes/)).toBeInTheDocument()
   })
 
+  it('memories browser search sends the active obsolete filter to the server', async () => {
+    const seen: URL[] = []
+    window.history.replaceState(null, '', '/#/graph?browser=memories&obsolete=only')
+    installFetchStub([
+      {
+        match: '/api/v1/memories',
+        handler: (request) => {
+          seen.push(request.url)
+          return echoPage(request, 'memories', [])
+        },
+      },
+      ...shellRoutes(false, false, true),
+    ])
+    render(<App />)
+    await screen.findByLabelText(/Search memories/i)
+    await waitFor(() => expect(seen.length).toBeGreaterThan(0))
+    // UI 'only' travels as the server wire value 'obsolete'.
+    expect(seen.every((u) => u.searchParams.get('obsolete') === 'obsolete')).toBe(true)
+  })
+
   it('memory browser search input fits its full placeholder and tooltips it', async () => {
     window.history.replaceState(null, '', '/#/graph?browser=memories')
     installFetchStub(shellRoutes(false, false, true))

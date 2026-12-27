@@ -110,7 +110,7 @@ export function MemoriesScreen({
     setListState({ status: 'loading' })
     const semanticQuery = route.mode === 'semantic' ? route.q : null
     if (semanticQuery !== null && semanticQuery !== '') {
-      searchMemoriesSemantic(semanticQuery, controller.signal)
+      searchMemoriesSemantic(semanticQuery, controller.signal, route.obsolete)
         .then((response) => {
           if (!active || controller.signal.aborted) return
           const scores = Array.isArray(response.scores) ? response.scores : []
@@ -192,6 +192,7 @@ export function MemoriesScreen({
             updatedFrom: route.updatedFrom,
             updatedTo: route.updatedTo,
             includeObsolete: true,
+            obsolete: route.obsolete,
           },
           pageSignal,
         )
@@ -238,6 +239,7 @@ export function MemoriesScreen({
           updatedFrom: route.updatedFrom,
           updatedTo: route.updatedTo,
           includeObsolete: route.obsolete === 'all',
+          obsolete: route.obsolete,
         },
         controller.signal,
       )

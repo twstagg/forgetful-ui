@@ -186,6 +186,8 @@ export function SearchPanel({
                   q,
                   updatedFrom: null,
                   updatedTo: null,
+                  includeObsolete: route.obsolete !== null,
+                  obsolete: route.obsolete,
                 },
                 signal,
               )

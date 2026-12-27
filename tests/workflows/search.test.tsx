@@ -40,14 +40,16 @@ describe('graph search obsolete indicator', () => {
     window.history.replaceState(
       null,
       '',
-      '/#/graph?browser=search&q=acme&sq=acme&types=memory&graphObsolete=all',
+      '/#/graph?browser=search&q=acme&sq=acme&types=memory&graphObsolete=all&obsolete=all',
     )
+    const memoryRequests: URL[] = []
     installFetchStub([
       ...connectionRoutes,
       {
         match: '/api/v1/memories',
-        handler: (request) =>
-          echoPageResponse(
+        handler: (request) => {
+          memoryRequests.push(request.url)
+          return echoPageResponse(
             [
               memory(101, { title: 'Acme obsolete hit', is_obsolete: true }),
               memory(102, { title: 'Acme fresh hit', is_obsolete: false }),
@@ -55,7 +57,8 @@ describe('graph search obsolete indicator', () => {
             request,
             'memories',
             2,
-          ),
+          )
+        },
       },
     ])
     render(<App />)
@@ -66,6 +69,9 @@ describe('graph search obsolete indicator', () => {
     expect(
       within(screen.getByRole('button', { name: /Acme fresh hit/ })).queryByText('Obsolete'),
     ).not.toBeInTheDocument()
+    // The active obsolete filter rides the request to the server.
+    expect(memoryRequests.length).toBeGreaterThan(0)
+    expect(memoryRequests.every((u) => u.searchParams.get('obsolete') === 'all')).toBe(true)
   })
 })
 
