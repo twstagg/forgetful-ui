@@ -85,7 +85,16 @@ export function StackModeIcon({ className = 'h-4 w-4' }: IconProps) {
       aria-hidden="true"
     >
       <path d="M4 4h16M4 9h16" />
-      <rect x="4" y="13" width="16" height="7" rx="1" fill="currentColor" stroke="none" opacity="0.45" />
+      <rect
+        x="4"
+        y="13"
+        width="16"
+        height="7"
+        rx="1"
+        fill="currentColor"
+        stroke="none"
+        opacity="0.45"
+      />
     </svg>
   )
 }
@@ -104,7 +113,16 @@ export function EclipseModeIcon({ className = 'h-4 w-4' }: IconProps) {
       aria-hidden="true"
     >
       <rect x="3" y="4" width="18" height="16" rx="1" />
-      <rect x="7" y="8" width="10" height="8" rx="1" fill="currentColor" stroke="none" opacity="0.45" />
+      <rect
+        x="7"
+        y="8"
+        width="10"
+        height="8"
+        rx="1"
+        fill="currentColor"
+        stroke="none"
+        opacity="0.45"
+      />
     </svg>
   )
 }

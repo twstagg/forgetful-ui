@@ -991,11 +991,16 @@ describe('a task can always reach its plan (B4 item one)', () => {
     render(<App />)
     await user.click(await screen.findByRole('link', { name: /Dependency plan/ }))
     await user.click(await screen.findByRole('button', { name: 'Open task board' }))
-    await within(
-      document.querySelector('[data-plan-stage]') as HTMLElement,
-    ).findByRole('button', { name: /Mid task/ })
+    await within(document.querySelector('[data-plan-stage]') as HTMLElement).findByRole('button', {
+      name: /Mid task/,
+    })
     await waitFor(() => expect(eventSource.instances.length).toBeGreaterThan(0))
-    return { counters, source: eventSource.last() as NonNullable<ReturnType<ReturnType<typeof installEventSourceMock>['last']>> }
+    return {
+      counters,
+      source: eventSource.last() as NonNullable<
+        ReturnType<ReturnType<typeof installEventSourceMock>['last']>
+      >,
+    }
   }
 
   it('an open board makes no periodic tasks requests while the stream is connected', async () => {
@@ -1032,9 +1037,7 @@ describe('a task can always reach its plan (B4 item one)', () => {
     const doneColumn = heading.closest('section') as HTMLElement
     await waitFor(
       () =>
-        expect(
-          within(doneColumn).getByRole('button', { name: /Mid task/ }),
-        ).toBeInTheDocument(),
+        expect(within(doneColumn).getByRole('button', { name: /Mid task/ })).toBeInTheDocument(),
       { timeout: 15_000 },
     )
     expect(counters.tasks).toBe(settled)
