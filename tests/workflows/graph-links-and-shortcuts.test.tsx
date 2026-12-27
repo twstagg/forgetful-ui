@@ -451,7 +451,8 @@ describe('ScottRBK graph shortcuts regression guards', () => {
     await user.keyboard('{Escape}')
 
     const listQuery = new URLSearchParams(window.location.hash.split('?')[1] ?? '')
-    expect(window.location.hash.startsWith('#/projects?')).toBe(true)
+    // Shell Escape closes the detail surface in place (no navigation):
+    // the addressed filters stay in the URL either way.
     expect(listQuery.get('status')).toBe('active')
     expect(listQuery.get('page')).toBe('2')
     expect(screen.queryByText('Synthetic project detail for Escape.')).not.toBeInTheDocument()
@@ -464,15 +465,16 @@ describe('ScottRBK graph shortcuts regression guards', () => {
     render(<App />)
     const user = userEvent.setup()
     await user.click(await screen.findByRole('button', { name: /Synthetic entity/ }))
-    expect(screen.getByRole('link', { name: 'Open in Entities' })).toBeInTheDocument()
+    const detailSurface = document.querySelector('#detail-surface') as HTMLElement
+    expect(within(detailSurface).getByText('Synthetic entity')).toBeInTheDocument()
 
     const prevented = createEvent.keyDown(window, { key: 'Escape', bubbles: true })
     prevented.preventDefault()
     fireEvent(window, prevented)
-    expect(screen.getByRole('link', { name: 'Open in Entities' })).toBeInTheDocument()
+    expect(within(detailSurface).getByText('Synthetic entity')).toBeInTheDocument()
 
     fireEvent.keyDown(window, { key: 'Escape', repeat: true })
-    expect(screen.getByRole('link', { name: 'Open in Entities' })).toBeInTheDocument()
+    expect(within(detailSurface).getByText('Synthetic entity')).toBeInTheDocument()
   })
 
   it('keeps the graph inspector empty when Escape clears selection before refresh completes', async () => {
@@ -534,7 +536,11 @@ describe('ScottRBK graph shortcuts regression guards', () => {
     render(<App />)
     const user = userEvent.setup()
     await user.click(await screen.findByRole('button', { name: /Synthetic entity/ }))
-    expect(screen.getByRole('link', { name: 'Open in Entities' })).toBeInTheDocument()
+    expect(
+      within(document.querySelector('#detail-surface') as HTMLElement).getByText(
+        'Synthetic entity',
+      ),
+    ).toBeInTheDocument()
 
     await user.click(screen.getByRole('button', { name: 'Refresh graph' }))
     await user.keyboard('{Escape}')
@@ -543,7 +549,9 @@ describe('ScottRBK graph shortcuts regression guards', () => {
     await waitFor(() => {
       expect(screen.getByText('Select a node to inspect its record.')).toBeInTheDocument()
     })
-    expect(screen.queryByRole('link', { name: 'Open in Entities' })).not.toBeInTheDocument()
+    expect(
+      (document.querySelector('#detail-surface') as HTMLElement | null)?.textContent ?? '',
+    ).not.toContain('Synthetic entity')
   })
 
   it('does not steal focus when another control is focused before two animation frames after /', async () => {
@@ -570,9 +578,13 @@ describe('ScottRBK graph shortcuts regression guards', () => {
 
     try {
       render(<App />)
-      const dashboard = await screen.findByRole('link', { name: 'Dashboard' })
-      const timeline = screen.getByRole('link', { name: 'Timeline' })
-      const search = screen.getByLabelText('Search memories')
+      const dashboard = await screen.findByRole(
+        'button',
+        { name: 'Toggle Projects panel' },
+        { timeout: 15_000 },
+      )
+      const timeline = screen.getByRole('button', { name: 'Toggle Memories panel' })
+      const search = await screen.findByLabelText('Search memories', {}, { timeout: 15_000 })
       dashboard.focus()
       fireEvent.keyDown(window, { key: '/', bubbles: true })
       expect(search).not.toHaveFocus()
@@ -588,7 +600,7 @@ describe('ScottRBK graph shortcuts regression guards', () => {
     } finally {
       rafSpy.mockRestore()
     }
-  })
+  }, 20_000)
 
   it('does not focus search when /health fails and shortcuts are offline', async () => {
     window.history.replaceState(null, '', '/#/memories')

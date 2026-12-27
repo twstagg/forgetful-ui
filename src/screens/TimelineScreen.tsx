@@ -50,6 +50,8 @@ export interface ExternalTimelineStream {
   onRetry: () => void
 }
 
+export { activityIdentityKey, liveRowsAheadOfHistory } from './timeline/eventRow'
+
 export default function TimelineScreen({
   route,
   externalStream,
