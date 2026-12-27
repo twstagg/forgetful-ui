@@ -4355,3 +4355,91 @@ test('paints despite cross-page edges to later pages with zero page errors', asy
   const ink = await measureInkBox(page)
   expect(ink.width).toBeGreaterThan(90)
 })
+
+test('truncated board title reveals its full text in a hover tooltip', async ({ page }) => {
+  await page.addInitScript(() => {
+    try {
+      window.localStorage.setItem(
+        'forgetful-ui.graph-layout',
+        JSON.stringify({
+          version: 2,
+          leftOpen: true,
+          leftWidth: 512,
+          rightWidth: 300,
+          streamOpen: false,
+          streamPct: 50,
+          inViewOpen: true,
+        }),
+      )
+    } catch {
+      // Storage unavailable: the default column width applies.
+    }
+  })
+  await page.setViewportSize({ width: 1280, height: 900 })
+  await page.route('**/health', (route) =>
+    route.fulfill(json({ status: 'healthy', service: 'Forgetful' })),
+  )
+  await page.route('**/api/v1/**', async (route) => {
+    const url = new URL(route.request().url())
+    if (url.pathname === '/api/v1/auth/info') {
+      await route.fulfill(json({ authEnabled: false, authMode: 'disabled' }))
+      return
+    }
+    if (url.pathname === '/api/v1/memories/101') {
+      await route.fulfill(json({ id: 101, title: 'Synthetic graph memory', content: 'Focused.' }))
+      return
+    }
+    if (url.pathname === '/api/v1/graph/subgraph') {
+      await route.fulfill(
+        json({
+          nodes: [
+            {
+              id: 'memory_101',
+              type: 'memory',
+              label: 'Synthetic graph memory',
+              depth: 0,
+              data: { importance: 5 },
+            },
+          ],
+          edges: [],
+          meta: {
+            center_node_id: 'memory_101',
+            depth: 1,
+            node_types: ['memory'],
+            max_nodes: 100,
+            edge_count: 0,
+            truncated: false,
+          },
+        }),
+      )
+      return
+    }
+    await route.fulfill(json({ error: 'unexpected test request' }, 500))
+  })
+
+  await page.goto('/#/graph?memory=101')
+  await expect(page.locator('canvas')).toBeVisible({ timeout: 15_000 })
+  await expect(page.locator('[data-graph-engine]')).toHaveAttribute(
+    'data-graph-engine',
+    'stopped',
+    {
+      timeout: 15_000,
+    },
+  )
+  const title = page.locator('[aria-label="Graph canvas"] h2', {
+    hasText: 'Graph around memory #101',
+  })
+  await expect(title).toBeVisible()
+  // The title really is truncated in this narrow row...
+  const truncated = await title.evaluate((el) => {
+    const span = el.querySelector('span span')
+    return span ? span.scrollWidth > span.clientWidth + 1 : false
+  })
+  expect(truncated).toBe(true)
+  // ...and hovering it renders the CSS tooltip bubble (not just a
+  // DOM node): computed display flips from none to block.
+  await title.hover()
+  const tooltip = page.getByRole('tooltip')
+  await expect(tooltip).toBeVisible()
+  await expect(tooltip).toHaveText('Graph around memory #101')
+})

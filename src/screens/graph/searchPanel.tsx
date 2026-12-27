@@ -450,7 +450,7 @@ export function SearchPanel({
             onChange={(event) => setSearchInput(event.target.value)}
             placeholder="Search selected node types"
             title="Search selected node types"
-            className="field min-w-0 flex-1"
+            className="field min-w-0 max-w-none flex-1"
           />
           <button type="submit" aria-label="Apply search" className="btn-compact">
             Apply
