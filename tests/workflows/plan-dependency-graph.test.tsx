@@ -719,7 +719,9 @@ describe('a task can always reach its plan (B4 item one)', () => {
     render(<App />)
     await user.click(await screen.findByRole('link', { name: /Dependency plan/ }))
     await user.click(await screen.findByRole('button', { name: 'Open task board' }))
-    await user.click(await screen.findByRole('button', { name: /Mid task/ }))
+    await user.click(
+      await within(stageEl() as HTMLElement).findByRole('button', { name: /Mid task/ }),
+    )
     await user.click(await screen.findByRole('button', { name: 'Back to plan' }))
     expect(await screen.findByRole('heading', { name: 'Dependency plan' })).toBeInTheDocument()
   })
@@ -957,7 +959,9 @@ describe('a task can always reach its plan (B4 item one)', () => {
     render(<App />)
     await user.click(await screen.findByRole('link', { name: /Dependency plan/ }))
     await user.click(await screen.findByRole('button', { name: 'Open task board' }))
-    await user.click(await screen.findByRole('button', { name: /Mid task/ }))
+    await user.click(
+      await within(stageEl() as HTMLElement).findByRole('button', { name: /Mid task/ }),
+    )
     await user.click(screen.getByRole('button', { name: 'Close task board' }))
     expect(stageEl()).toBeNull()
     expect(
