@@ -931,8 +931,6 @@ export function BoardTopControls({
             onLoadModeChange={onLoadModeChange}
             onBatchSizeChange={onBatchSizeChange}
             rootClassName="pointer-events-auto flex flex-none flex-nowrap items-center gap-x-2"
-            nodeTotal={nodeTotal}
-            edgeCount={edgeCount}
             afterBudget={depthInline ? depthNav : undefined}
             graphObsolete={route.graphObsolete}
             onGraphObsoleteChange={(value) =>
