@@ -759,6 +759,23 @@ describe('timeline overlay', () => {
     expect(screen.getByRole('link', { name: 'Focus neighbourhood' })).toBeInTheDocument()
   })
 
+  it('top bar lays out in three zones: title left, graph controls centered, tools right', async () => {
+    window.history.replaceState(null, '', '/#/graph')
+    installFetchStub(shellRoutes(false, false, true))
+    render(<App />)
+    await screen.findByRole('region', { name: 'Graph canvas' })
+    const zones = [
+      ...document.querySelectorAll('[data-topbar-zone]'),
+    ].map((el) => el.getAttribute('data-topbar-zone'))
+    expect(zones).toEqual(['title', 'controls', 'tools'])
+    const title = screen.getByText('Graph overview')
+    expect(title.closest('[data-topbar-zone]')?.getAttribute('data-topbar-zone')).toBe('title')
+    const budget = screen.getByLabelText('Node budget')
+    expect(budget.closest('[data-topbar-zone]')?.getAttribute('data-topbar-zone')).toBe('controls')
+    const reset = screen.getByRole('button', { name: 'Reset layout' })
+    expect(reset.closest('[data-topbar-zone]')?.getAttribute('data-topbar-zone')).toBe('tools')
+  })
+
   it('shows created, updated and deleted live writes in the graph without a reload', async () => {
     const eventSource = installEventSourceMock()
     window.history.replaceState(null, '', '/#/graph')
