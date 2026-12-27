@@ -13,7 +13,7 @@ import type { ConnectionState } from '../../hooks/useConnection'
 import { nodeNumber } from '../../lib/format'
 import { nodeFocusLabel, nodeTypeLabel } from '../../lib/graphStyle'
 import type { GraphFocus, GraphNodeBudget, GraphRoute } from '../../router'
-import { memoriesHref, plansHref } from '../../router'
+import { memoriesHref, plansHref, pushNavigate } from '../../router'
 import { PlanBoardSection } from '../plans/board'
 import {
   BoardBottomControls,
@@ -558,12 +558,14 @@ function TaskBoardSurface({
             Dependencies
           </a>
         </fieldset>
-        <a
-          href={graphRouteHref(route, { boardMode: stacked ? 'eclipse' : 'stacked' })}
-          role="button"
+        <button
+          type="button"
           aria-pressed={stacked}
           aria-label="Toggle board display mode"
           title={stacked ? 'Show board eclipsing graph' : 'Show board stacked under graph'}
+          onClick={() =>
+            pushNavigate(graphRouteHref(route, { boardMode: stacked ? 'eclipse' : 'stacked' }))
+          }
           className="inline-flex h-7 w-9 items-center justify-center rounded border border-line-dark text-ink-soft hover:text-ink focus-visible:outline-2 focus-visible:outline-teal-300"
         >
           {stacked ? (
@@ -571,7 +573,7 @@ function TaskBoardSurface({
           ) : (
             <StackModeIcon className="h-4 w-4" />
           )}
-        </a>
+        </button>
         {stacked && (
           <label className="flex items-center gap-2 text-[11px] font-medium text-ink-soft">
             Board size

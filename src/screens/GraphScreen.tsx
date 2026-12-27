@@ -598,8 +598,7 @@ function GraphShellOverview({
   const boardDetailOpen =
     boardPlanId !== null &&
     (effectiveNode?.type === 'plan' || (effectiveNode === null && focus?.type === 'plan'))
-  const boardDetailLabel =
-    boardPlanId !== null && !boardDetailOpen ? 'Show plan detail' : null
+  const boardDetailLabel = boardPlanId !== null && !boardDetailOpen ? 'Show plan detail' : null
   const showBoardDetail = useCallback(() => {
     if (boardPlanId !== null) handleBackToPlan(boardPlanId)
   }, [handleBackToPlan, boardPlanId])

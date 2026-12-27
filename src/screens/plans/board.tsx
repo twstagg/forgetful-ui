@@ -255,10 +255,10 @@ export function PlanBoardSection({
           {route.view === 'deps' ? (
             <div className="min-h-0 flex-1 overflow-auto">
               <PlanDependencyGraph
-              tasks={taskSummaries}
-              planId={planId}
-              route={route}
-              selectedTaskId={route.taskId}
+                tasks={taskSummaries}
+                planId={planId}
+                route={route}
+                selectedTaskId={route.taskId}
                 onSelectTask={onSelectTask}
               />
             </div>
