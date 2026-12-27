@@ -27,9 +27,9 @@ import type { useMergedGraph } from './patching'
 import {
   budgetStepLabel,
   capNoticeText,
+  clampBoardSplitPct,
   formatGraphCount,
   type GraphLayoutState,
-  clampBoardSplitPct,
   graphRouteHref,
   memoryQueryContext,
   sentenceCase,
@@ -749,6 +749,19 @@ export function GraphBoardSection({
     event.preventDefault()
     setBoardSizePct(next)
   }
+  const boardSplitProps = {
+    role: 'separator' as const,
+    'aria-orientation': 'horizontal' as const,
+    'aria-label': 'Resize board',
+    'aria-controls': 'task-board-surface',
+    'aria-valuemin': 20,
+    'aria-valuemax': 85,
+    'aria-valuenow': Math.round(boardSizePct),
+    'aria-valuetext': `${Math.round(boardSizePct)}% board`,
+    tabIndex: 0,
+    onPointerDown: onBoardSplitPointerDown,
+    onKeyDown: onBoardSplitKeyDown,
+  }
   const resolvedBoardMode = boardMode ?? route.boardMode
   const boardEclipsed =
     boardPlanId !== null && boardPlanId !== undefined && resolvedBoardMode !== 'stacked'
@@ -892,17 +905,7 @@ export function GraphBoardSection({
       </div>
       {!boardEclipsed && boardPlanId !== null && boardPlanId !== undefined && (
         <div
-          role="separator"
-          aria-orientation="horizontal"
-          aria-label="Resize board"
-          aria-controls="task-board-surface"
-          aria-valuemin={20}
-          aria-valuemax={85}
-          aria-valuenow={Math.round(boardSizePct)}
-          aria-valuetext={`${Math.round(boardSizePct)}% board`}
-          tabIndex={0}
-          onPointerDown={onBoardSplitPointerDown}
-          onKeyDown={onBoardSplitKeyDown}
+          {...boardSplitProps}
           className="group relative z-10 flex h-2.5 shrink-0 cursor-row-resize touch-none items-center justify-center outline-none hover:bg-teal/20 focus-visible:outline-2 focus-visible:outline-teal-300"
         >
           <span className="h-px w-full bg-line-dark group-hover:bg-teal" />

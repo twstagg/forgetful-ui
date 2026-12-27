@@ -904,9 +904,9 @@ describe('a task can always reach its plan (B4 item one)', () => {
     fireEvent.pointerUp(window)
     expect(parseFloat((stageEl() as HTMLElement).style.height)).toBeCloseTo(30, 0)
     // The chosen split persists in the stored graph layout.
-    const stored = JSON.parse(
-      window.localStorage.getItem('forgetful-ui.graph-layout') ?? '{}',
-    ) as { boardSplitPct?: number }
+    const stored = JSON.parse(window.localStorage.getItem('forgetful-ui.graph-layout') ?? '{}') as {
+      boardSplitPct?: number
+    }
     expect(stored.boardSplitPct).toBeCloseTo(30, 0)
     // And the canvas reset control restores the 50% default.
     await user.click(screen.getByRole('button', { name: 'Reset layout' }))
