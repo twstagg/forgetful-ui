@@ -644,6 +644,7 @@ export function GraphBoardSection({
   selectNode,
   onSkippedEdges,
   layout,
+  setLayout,
   connection,
   onToggleStream,
   onToggleStreamPanel,
@@ -700,6 +701,7 @@ export function GraphBoardSection({
   selectNode: (id: string) => void
   onSkippedEdges: (count: number) => void
   layout: GraphLayoutState
+  setLayout: React.Dispatch<React.SetStateAction<GraphLayoutState>>
   connection: ConnectionState
   onToggleStream: () => void
   onToggleStreamPanel: () => void
