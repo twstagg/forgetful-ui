@@ -936,7 +936,12 @@ function PlanBoard({
                 planId={planId}
                 route={route}
                 taskSummaries={taskSummaries}
-                retry={taskDetail.retry}
+                retry={() => {
+                  refresh()
+                  tasks.retry()
+                  taskDetail.retry()
+                }}
+                writesAdvertised={writesAdvertised}
               />
             </aside>
           </>
