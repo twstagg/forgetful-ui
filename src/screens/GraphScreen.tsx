@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import type { GraphNodeRecord, GraphNodeType } from '../api/types'
+import type { ActivityStreamFrame, GraphNodeRecord, GraphNodeType } from '../api/types'
 import { type CapabilityState, featureState } from '../hooks/useCapabilities'
 import type { ConnectionState } from '../hooks/useConnection'
 import { useGraphInspectorClear } from '../hooks/useKeyboardShortcuts'
@@ -179,7 +179,7 @@ function GraphShellOverview({
   const refreshTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const pendingRefreshRef = useRef(false)
   const handledSeqRef = useRef(0)
-  const [boardLiveSeq, setBoardLiveSeq] = useState(0)
+  const [boardFrames, setBoardFrames] = useState<ActivityStreamFrame[]>([])
   const applyPendingActivity = useCallback(() => {
     const fresh = stream.events
       .filter((frame) => frame.seq > handledSeqRef.current)
@@ -191,25 +191,31 @@ function GraphShellOverview({
     // them back on never replays a backlog into the graph.
     if (!liveUpdates) return
     void mergeRef.current?.applyActivityBatch(fresh)
-    // An open task board follows its plan's task, plan and
-    // dependency activity the same way the graph does — scoped to
-    // the board's own plan when the frame names one.
-    const boardRelevant = fresh.some((frame) => {
+    // An open task board follows its plan's mutation frames the
+    // same way the graph does — scoped to the board's own plan when
+    // the frame names one. Access (non-mutation) frames never reach
+    // the board: it does not refetch on a timer or on reads, it is
+    // patched from the event payloads themselves.
+    const relevantFrames = fresh.filter((frame) => {
+      if (frame.action !== 'created' && frame.action !== 'updated' && frame.action !== 'deleted') {
+        return false
+      }
       if (frame.entity_type === 'plan') {
         return boardPlanId === null || frame.entity_id === boardPlanId
       }
       if (frame.entity_type === 'task') {
         const framePlanId = frame.snapshot?.plan_id
-        return (
-          boardPlanId === null ||
-          framePlanId === undefined ||
-          framePlanId === null ||
-          framePlanId === boardPlanId
-        )
+        if (framePlanId === boardPlanId) return true
+        if (framePlanId !== undefined && framePlanId !== null) return false
+        // No plan named in the payload: keep it only while no board
+        // is open (the board section ignores other plans' frames) —
+        // when a board is open an unscoped task frame still patches
+        // by id, and ids that are not on the board are no-ops there.
+        return true
       }
       return frame.entity_type === 'task_dependency' || frame.entity_type === 'criterion'
     })
-    if (boardRelevant) setBoardLiveSeq((value) => value + 1)
+    if (relevantFrames.length > 0) setBoardFrames(relevantFrames)
   }, [stream.events, liveUpdates, boardPlanId])
   useEffect(() => {
     if (stream.paused || stream.version === 0) return
@@ -886,7 +892,7 @@ function GraphShellOverview({
             onToggleInView={toggleInViewPanel}
             boardPlanId={boardPlanId}
             boardMode={route.boardMode}
-            boardLiveSeq={boardLiveSeq}
+            boardFrames={boardFrames}
             focusDetailLabel={focusDetailLabel}
             onShowFocusDetail={handleShowFocusDetail}
             writesAdvertised={writesAdvertised}

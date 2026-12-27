@@ -1,5 +1,10 @@
 import { lazy, Suspense, useEffect, useRef } from 'react'
-import type { GraphNodeRecord, GraphNodeType, SubgraphEdge } from '../../api/types'
+import type {
+  ActivityStreamFrame,
+  GraphNodeRecord,
+  GraphNodeType,
+  SubgraphEdge,
+} from '../../api/types'
 import { EmptyPanel, ErrorPanel } from '../../components/Feedback'
 import { CompressIcon } from '../../components/Icons'
 import type { ActivityStreamStatus } from '../../hooks/useActivityStream'
@@ -466,7 +471,7 @@ function TaskBoardSurface({
   selectedTaskId,
   onCloseBoard,
   onSelectTask,
-  liveRefreshKey,
+  liveFrames,
   boardMode = 'eclipse',
 }: {
   planId: number
@@ -476,9 +481,9 @@ function TaskBoardSurface({
   selectedTaskId: number | null
   onCloseBoard?: () => void
   onSelectTask?: (taskId: number) => void
-  // Bumped by task/plan activity while live updates are on; the
-  // board refetches its summaries so it follows the stream too.
-  liveRefreshKey?: number
+  // Latest mutation-frame batch for this board's plan; the board
+  // patches its task summaries from the payloads (no polling).
+  liveFrames?: readonly ActivityStreamFrame[]
   boardMode?: 'eclipse' | 'stacked'
 }) {
   const stageRef = useRef<HTMLDivElement | null>(null)
@@ -584,7 +589,7 @@ function TaskBoardSurface({
         canRead={featureState(capabilities, 'planning') !== 'disabled'}
         writesAdvertised={writesAdvertised}
         onSelectTask={onSelectTask}
-        liveRefreshKey={liveRefreshKey}
+        liveFrames={liveFrames}
       />
     </div>
   )
@@ -621,7 +626,7 @@ export function GraphBoardSection({
   sheetCovering,
   boardPlanId,
   boardMode,
-  boardLiveSeq,
+  boardFrames,
   focusDetailLabel,
   onShowFocusDetail,
   onStageSelectTask,
@@ -670,7 +675,7 @@ export function GraphBoardSection({
   sheetCovering?: boolean
   boardPlanId?: number | null
   boardMode?: 'eclipse' | 'stacked'
-  boardLiveSeq?: number
+  boardFrames?: readonly ActivityStreamFrame[]
   focusDetailLabel?: string | null
   onShowFocusDetail?: () => void
   onStageSelectTask?: (taskId: number) => void
@@ -832,7 +837,7 @@ export function GraphBoardSection({
       </div>
       {boardPlanId !== null && boardPlanId !== undefined && (
         <TaskBoardSurface
-          liveRefreshKey={boardLiveSeq}
+          liveFrames={boardFrames}
           boardMode={resolvedBoardMode}
           planId={boardPlanId}
           route={route}
