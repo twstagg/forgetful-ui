@@ -776,8 +776,9 @@ describe('a task can always reach its plan (B4 item one)', () => {
     expect(toggle).toHaveAttribute('aria-pressed', 'false')
   })
 
-  it('stacked board defaults to 50% and the size slider persists for the session', async () => {
+  it('stacked board split is a draggable separator defaulting to 50% and persisting in layout', async () => {
     Object.defineProperty(window, 'innerWidth', { value: 1440, configurable: true })
+    Object.defineProperty(window, 'innerHeight', { value: 1000, configurable: true })
     window.history.replaceState(null, '', '/#/graph?browser=plans&types=memory,project,plan,task')
     installGraphPlanningStub()
     const user = userEvent.setup()
@@ -786,16 +787,31 @@ describe('a task can always reach its plan (B4 item one)', () => {
     await user.click(await screen.findByRole('button', { name: 'Open task board' }))
     await user.click(screen.getByRole('button', { name: 'Toggle board display mode' }))
     expect(stageEl()?.getAttribute('data-board-mode')).toBe('stacked')
-    const slider = screen.getByLabelText('Board size') as HTMLInputElement
-    expect(slider.value).toBe('50')
+    // No slider widget any more; the split is a separator handle.
+    expect(screen.queryByLabelText('Board size')).not.toBeInTheDocument()
+    const handle = screen.getByRole('separator', { name: 'Resize board' })
+    expect(handle).toHaveAttribute('aria-valuenow', '50')
     expect((stageEl() as HTMLElement).style.height).toBe('50%')
-    fireEvent.change(slider, { target: { value: '30' } })
-    expect((stageEl() as HTMLElement).style.height).toBe('30%')
-    await user.click(screen.getByRole('button', { name: 'Toggle board display mode' }))
-    expect(stageEl()?.getAttribute('data-board-mode')).toBe('eclipse')
-    await user.click(screen.getByRole('button', { name: 'Toggle board display mode' }))
-    expect((stageEl() as HTMLElement).style.height).toBe('30%')
-    expect((screen.getByLabelText('Board size') as HTMLInputElement).value).toBe('30')
+    fireEvent.keyDown(handle, { key: 'ArrowDown' })
+    expect((stageEl() as HTMLElement).style.height).toBe('48%')
+    fireEvent.keyDown(handle, { key: 'ArrowUp' })
+    fireEvent.keyDown(handle, { key: 'ArrowUp' })
+    expect((stageEl() as HTMLElement).style.height).toBe('52%')
+    fireEvent.keyDown(handle, { key: 'Home' })
+    expect((stageEl() as HTMLElement).style.height).toBe('20%')
+    // Pointer drag up by 100px of a 1000px viewport: board grows 10%.
+    fireEvent.pointerDown(handle, { clientY: 500, button: 0 })
+    fireEvent.pointerMove(window, { clientY: 400 })
+    fireEvent.pointerUp(window)
+    expect(parseFloat((stageEl() as HTMLElement).style.height)).toBeCloseTo(30, 0)
+    // The chosen split persists in the stored graph layout.
+    const stored = JSON.parse(
+      window.localStorage.getItem('forgetful-ui.graph-layout') ?? '{}',
+    ) as { boardSplitPct?: number }
+    expect(stored.boardSplitPct).toBeCloseTo(30, 0)
+    // And the canvas reset control restores the 50% default.
+    await user.click(screen.getByRole('button', { name: 'Reset layout' }))
+    expect((stageEl() as HTMLElement).style.height).toBe('50%')
   })
 
   it('kanban columns scroll independently inside a board that fills its space', async () => {
@@ -852,6 +868,71 @@ describe('a task can always reach its plan (B4 item one)', () => {
     expect(screen.queryByRole('button', { name: 'Show plan detail' })).not.toBeInTheDocument()
   })
 
+  it('opening the board keeps the plan detail open beside it', async () => {
+    Object.defineProperty(window, 'innerWidth', { value: 1440, configurable: true })
+    window.history.replaceState(null, '', '/#/graph?browser=plans&types=memory,project,plan,task')
+    installGraphPlanningStub()
+    const user = userEvent.setup()
+    render(<App />)
+    await user.click(await screen.findByRole('link', { name: /Dependency plan/ }))
+    expect(await screen.findByRole('heading', { name: 'Dependency plan' })).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Open task board' }))
+    expect(stageEl()).not.toBeNull()
+    // The plan detail stays open beside the board (no focus steal,
+    // no auto-close); the user can still close it manually.
+    expect(screen.getByRole('heading', { name: 'Dependency plan' })).toBeInTheDocument()
+    expect(document.querySelector('#detail-surface')).not.toBeNull()
+  })
+
+  it('opening the board from a focussed plan keeps its detail open', async () => {
+    Object.defineProperty(window, 'innerWidth', { value: 1440, configurable: true })
+    window.history.replaceState(
+      null,
+      '',
+      '/#/graph?node=plan_55&browser=plans&browserId=plan_55&types=memory,project,plan,task',
+    )
+    installGraphPlanningStub()
+    const user = userEvent.setup()
+    render(<App />)
+    expect(await screen.findByRole('heading', { name: 'Dependency plan' })).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Open task board' }))
+    expect(stageEl()).not.toBeNull()
+    expect(screen.getByRole('heading', { name: 'Dependency plan' })).toBeInTheDocument()
+    expect(document.querySelector('#detail-surface')).not.toBeNull()
+  })
+
+  it('opening the board after picking the plan in the view list keeps its detail open', async () => {
+    Object.defineProperty(window, 'innerWidth', { value: 1440, configurable: true })
+    window.history.replaceState(null, '', '/#/graph?types=memory,project,plan,task')
+    installGraphPlanningStub()
+    const user = userEvent.setup()
+    render(<App />)
+    await user.click(await screen.findByRole('button', { name: /Dependency plan/ }))
+    expect(await screen.findByRole('heading', { name: 'Dependency plan' })).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Open task board' }))
+    expect(stageEl()).not.toBeNull()
+    expect(screen.getByRole('heading', { name: 'Dependency plan' })).toBeInTheDocument()
+    expect(document.querySelector('#detail-surface')).not.toBeNull()
+  })
+
+  it('new task is created from the browser overlay and appears on the board', async () => {
+    Object.defineProperty(window, 'innerWidth', { value: 1440, configurable: true })
+    const { source } = await openBoardWithStream()
+    void source
+    const stage = stageEl() as HTMLElement
+    // The board itself no longer hosts creation...
+    expect(within(stage).queryByRole('button', { name: 'New task' })).not.toBeInTheDocument()
+    // ...close the plan detail so the plans browser shows, then use
+    // its New task affordance (styled like the other browsers').
+    const user = userEvent.setup()
+    await user.click(screen.getByRole('button', { name: 'Back to plans browser' }))
+    await user.click(await screen.findByRole('button', { name: 'New task' }))
+    const form = await screen.findByRole('form', { name: 'New task' })
+    await user.type(within(form).getByLabelText(/Title/), 'Created task')
+    await user.click(within(form).getByRole('button', { name: 'Create task' }))
+    await within(stage).findByRole('button', { name: /Created task/ }, { timeout: 15_000 })
+  })
+
   it('closing the board with a task detail open closes it in one click', async () => {
     Object.defineProperty(window, 'innerWidth', { value: 1440, configurable: true })
     window.history.replaceState(null, '', '/#/graph?browser=plans&types=memory,project,plan,task')
@@ -873,6 +954,7 @@ describe('a task can always reach its plan (B4 item one)', () => {
   }, 20_000)
 
   function installStreamingBoardStub(counters: { tasks: number }) {
+    const created: { id: number; plan_id: number; title: string; state: string }[] = []
     return installFetchStub([
       { match: '/health', handler: () => jsonResponse({ status: 'healthy' }) },
       {
@@ -884,7 +966,13 @@ describe('a task can always reach its plan (B4 item one)', () => {
         handler: () =>
           jsonResponse({
             schema_version: 1,
-            capabilities: { planning: true, skills: true, files: true, activity_stream: true },
+            capabilities: {
+              planning: true,
+              skills: true,
+              files: true,
+              activity_stream: true,
+              rest_writes: true,
+            },
           }),
       },
       {
@@ -953,19 +1041,26 @@ describe('a task can always reach its plan (B4 item one)', () => {
       },
       {
         match: '/api/v1/tasks',
-        handler: () => {
+        handler: (request) => {
+          if (request.method === 'POST') {
+            const task = { id: 67, plan_id: 55, title: 'Created task', state: 'todo' }
+            created.push(task)
+            return jsonResponse(task)
+          }
           counters.tasks += 1
+          const tasks = [
+            {
+              id: 66,
+              plan_id: 55,
+              title: 'Mid task',
+              state: 'doing',
+              dependency_ids: [],
+            },
+            ...created.map((task) => ({ ...task, dependency_ids: [] })),
+          ]
           return jsonResponse({
-            tasks: [
-              {
-                id: 66,
-                plan_id: 55,
-                title: 'Mid task',
-                state: 'doing',
-                dependency_ids: [],
-              },
-            ],
-            total: 1,
+            tasks,
+            total: tasks.length,
             limit: 100,
             offset: 0,
           })

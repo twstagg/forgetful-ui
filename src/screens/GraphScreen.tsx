@@ -834,11 +834,16 @@ function GraphShellOverview({
             }}
             onCloseDetail={closeDetail}
             onBackToPlan={handleBackToPlan}
-            onOpenBoardPlan={(planId) =>
+            onOpenBoardPlan={(planId) => {
+              // Opening the board never closes the plan detail: it
+              // stays open beside the board until the user closes
+              // it manually (the reopen badge covers that case).
+              setLeftView('detail')
+              setLayout((current) => (current.leftOpen ? current : { ...current, leftOpen: true }))
               pushNavigate(
                 graphRouteHref(route, { browser: 'plans', browserId: planId, boardPlanId: planId }),
               )
-            }
+            }}
             boardOpenPlanId={boardPlanId}
             detailTitle={detailTitle}
             entitySummaries={entitySummaries}
