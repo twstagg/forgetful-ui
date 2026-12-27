@@ -4067,4 +4067,12 @@ test('hosted memories browser keeps search usable in a squashed column', async (
   await expect(page.getByRole('combobox', { name: 'Project filter' })).toBeHidden()
   await page.getByRole('button', { name: 'Filters' }).click()
   await expect(page.getByRole('combobox', { name: 'Project filter' })).toBeVisible()
+  // The open popover stays inside the bar's own bounds at this
+  // squashed width: anchored to the toggle on the left side of
+  // the row it used to spill past the column's left edge.
+  const barBox = await page.locator('[data-browser-controls]').boundingBox()
+  const popoverBox = await page.getByRole('dialog', { name: 'Filters' }).boundingBox()
+  if (!barBox || !popoverBox) throw new Error('Missing bar or popover box')
+  expect(popoverBox.x).toBeGreaterThanOrEqual(barBox.x - 1)
+  expect(popoverBox.x + popoverBox.width).toBeLessThanOrEqual(barBox.x + barBox.width + 1)
 })
