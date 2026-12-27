@@ -314,10 +314,7 @@ export function resolveUrlDetail(
     // plan/task id names its record exactly, so it resolves
     // straight to that detail and is never ambiguous, even when
     // a plan and a task share the numeric id in this view.
-    if (
-      expected === 'plan' &&
-      (askedType === 'plan' || askedType === 'task')
-    ) {
+    if (expected === 'plan' && (askedType === 'plan' || askedType === 'task')) {
       return { nodeId: raw, mismatch: null }
     }
     if (expected !== null && askedType !== expected) {
