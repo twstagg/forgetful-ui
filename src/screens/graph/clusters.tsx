@@ -185,7 +185,7 @@ export function GraphControlCluster({
             inputMode="numeric"
             autoComplete="off"
             spellCheck={false}
-            className="h-8 w-12 rounded border border-line-dark bg-surface-raised px-2 text-[12px] text-ink focus-visible:outline-2 focus-visible:outline-teal-300 min-[640px]:w-[3.25rem]"
+            className="h-8 w-[5.25rem] rounded border border-line-dark bg-surface-raised px-2 text-[12px] text-ink focus-visible:outline-2 focus-visible:outline-teal-300"
             value={draft}
             onChange={(event) => setDraft(event.target.value)}
             placeholder="Unlimited"
@@ -218,7 +218,7 @@ export function GraphControlCluster({
                 ? 'Loading — the obsolete filter applies when the load finishes'
                 : undefined
             }
-            className="h-8 [field-sizing:content] rounded border border-line-dark bg-surface-raised px-1 text-[12px] text-ink focus-visible:outline-2 focus-visible:outline-teal-300 disabled:opacity-60"
+            className="h-8 min-w-[8.75rem] [field-sizing:content] rounded border border-line-dark bg-surface-raised px-1 text-[12px] text-ink focus-visible:outline-2 focus-visible:outline-teal-300 disabled:opacity-60"
             value={graphObsolete ?? ''}
             onChange={(event) =>
               onGraphObsoleteChange(
@@ -246,7 +246,7 @@ export function GraphControlCluster({
             title={
               loadLocked ? 'Loading — mode switching available when the load finishes' : undefined
             }
-            className="h-8 [field-sizing:content] rounded border border-line-dark bg-surface-raised px-1 text-[12px] text-ink focus-visible:outline-2 focus-visible:outline-teal-300 disabled:opacity-60"
+            className="h-8 min-w-[8.75rem] [field-sizing:content] rounded border border-line-dark bg-surface-raised px-1 text-[12px] text-ink focus-visible:outline-2 focus-visible:outline-teal-300 disabled:opacity-60"
             value={loadMode ?? 'compact'}
             onChange={(event) => onLoadModeChange(event.target.value as GraphLoadMode)}
           >
@@ -949,7 +949,7 @@ export function BoardTopControls({
                   <label className="flex items-center gap-1.5 text-[10px] font-medium uppercase tracking-[0.1em] text-ink-soft">
                     Budget
                     <input
-                      className="h-8 w-14 rounded border border-line-dark bg-surface-raised px-2 text-[12px] text-ink focus-visible:outline-2 focus-visible:outline-teal-300"
+                      className="h-8 w-[5.25rem] rounded border border-line-dark bg-surface-raised px-2 text-[12px] text-ink focus-visible:outline-2 focus-visible:outline-teal-300"
                       value={menuBudgetDraft}
                       onChange={(event) => setMenuBudgetDraft(event.target.value)}
                       placeholder="Unlimited"
@@ -1011,7 +1011,7 @@ export function BoardTopControls({
                           ? 'Loading — the obsolete filter applies when the load finishes'
                           : undefined
                       }
-                      className="h-8 [field-sizing:content] rounded border border-line-dark bg-surface-raised px-1 text-[12px] text-ink focus-visible:outline-2 focus-visible:outline-teal-300 disabled:opacity-60"
+                      className="h-8 min-w-[8.75rem] [field-sizing:content] rounded border border-line-dark bg-surface-raised px-1 text-[12px] text-ink focus-visible:outline-2 focus-visible:outline-teal-300 disabled:opacity-60"
                       value={route.graphObsolete ?? ''}
                       onChange={(event) =>
                         navigate(
@@ -1043,7 +1043,7 @@ export function BoardTopControls({
                             ? 'Loading — mode switching available when the load finishes'
                             : undefined
                         }
-                        className="h-8 [field-sizing:content] rounded border border-line-dark bg-surface-raised px-1 text-[12px] text-ink focus-visible:outline-2 focus-visible:outline-teal-300 disabled:opacity-60"
+                        className="h-8 min-w-[8.75rem] [field-sizing:content] rounded border border-line-dark bg-surface-raised px-1 text-[12px] text-ink focus-visible:outline-2 focus-visible:outline-teal-300 disabled:opacity-60"
                         value={route.loadMode}
                         onChange={(event) => onLoadModeChange(event.target.value as GraphLoadMode)}
                       >
