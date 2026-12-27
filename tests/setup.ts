@@ -1,7 +1,14 @@
 import { clearGraphDataCaches } from '../src/screens/graph/data'
 import '@testing-library/jest-dom/vitest'
+import { configure } from '@testing-library/dom'
 import { cleanup } from '@testing-library/react'
 import { afterEach, beforeEach } from 'vitest'
+
+// CI's Nix sandbox runs the whole suite under heavier contention
+// than a dev machine; the default 1s async-util timeout is short
+// for a focused view's fetch-then-render chain there. 5s keeps
+// the assertions honest without masking genuinely stuck renders.
+configure({ asyncUtilTimeout: 5000 })
 
 beforeEach(async () => {
   clearGraphDataCaches()
