@@ -114,9 +114,9 @@ export function TaskColumn({
     <section
       data-board-column={state}
       aria-labelledby={headingId}
-      className="plan-board-column rounded border border-line bg-canvas/40"
+      className="plan-board-column flex min-h-0 flex-col overflow-hidden rounded border border-line bg-canvas/40"
     >
-      <div className="flex items-center justify-between gap-2 border-b border-line px-2.5 py-2">
+      <div className="flex shrink-0 items-center justify-between gap-2 border-b border-line px-2.5 py-2">
         <h3 id={headingId} className="text-[11px] font-semibold text-ink">
           {label}
         </h3>
@@ -127,7 +127,7 @@ export function TaskColumn({
       {tasks.length === 0 ? (
         <p className="px-2.5 py-3 text-[11px] text-muted">No tasks</p>
       ) : (
-        <ul className="space-y-2 p-2">
+        <ul className="min-h-0 flex-1 space-y-2 overflow-y-auto p-2">
           {tasks.map((task) => (
             <li key={task.id}>
               <TaskCard task={task} planId={planId} route={route} onSelectTask={onSelectTask} />

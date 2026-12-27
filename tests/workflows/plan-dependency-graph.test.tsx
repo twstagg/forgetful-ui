@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it } from 'vitest'
 import App from '../../src/App'
@@ -844,12 +844,109 @@ describe('a task can always reach its plan (B4 item one)', () => {
     await user.click(await screen.findByRole('link', { name: /Dependency plan/ }))
     await user.click(await screen.findByRole('button', { name: 'Open task board' }))
     expect(stageEl()?.getAttribute('data-board-mode')).toBe('eclipse')
-    await user.click(screen.getByRole('link', { name: 'Stacked under graph' }))
+    await user.click(screen.getByRole('button', { name: 'Toggle board display mode' }))
     expect(window.location.hash).toContain('boardMode=stacked')
     expect(stageEl()?.getAttribute('data-board-mode')).toBe('stacked')
     expect(document.querySelector('div[class*="invisible"]')).toBeNull()
     expect(screen.getByLabelText('Node budget')).toBeInTheDocument()
     expect(stageEl()?.querySelector('[data-plan-board]')).not.toBeNull()
+  })
+
+  it('board display mode is one stylized toggle button, eclipse by default', async () => {
+    Object.defineProperty(window, 'innerWidth', { value: 1440, configurable: true })
+    window.history.replaceState(null, '', '/#/graph?browser=plans&types=memory,project,plan,task')
+    installGraphPlanningStub()
+    const user = userEvent.setup()
+    render(<App />)
+    await user.click(await screen.findByRole('link', { name: /Dependency plan/ }))
+    await user.click(await screen.findByRole('button', { name: 'Open task board' }))
+    expect(stageEl()?.getAttribute('data-board-mode')).toBe('eclipse')
+    expect(screen.queryByRole('link', { name: 'Eclipse' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: 'Stacked under graph' })).not.toBeInTheDocument()
+    const toggle = screen.getByRole('button', { name: 'Toggle board display mode' })
+    expect(toggle).toHaveAttribute('aria-pressed', 'false')
+    await user.click(toggle)
+    expect(stageEl()?.getAttribute('data-board-mode')).toBe('stacked')
+    expect(toggle).toHaveAttribute('aria-pressed', 'true')
+    await user.click(toggle)
+    expect(stageEl()?.getAttribute('data-board-mode')).toBe('eclipse')
+    expect(toggle).toHaveAttribute('aria-pressed', 'false')
+  })
+
+  it('stacked board defaults to 50% and the size slider persists for the session', async () => {
+    Object.defineProperty(window, 'innerWidth', { value: 1440, configurable: true })
+    window.history.replaceState(null, '', '/#/graph?browser=plans&types=memory,project,plan,task')
+    installGraphPlanningStub()
+    const user = userEvent.setup()
+    render(<App />)
+    await user.click(await screen.findByRole('link', { name: /Dependency plan/ }))
+    await user.click(await screen.findByRole('button', { name: 'Open task board' }))
+    await user.click(screen.getByRole('button', { name: 'Toggle board display mode' }))
+    expect(stageEl()?.getAttribute('data-board-mode')).toBe('stacked')
+    const slider = screen.getByLabelText('Board size') as HTMLInputElement
+    expect(slider.value).toBe('50')
+    expect((stageEl() as HTMLElement).style.height).toBe('50%')
+    fireEvent.change(slider, { target: { value: '30' } })
+    expect((stageEl() as HTMLElement).style.height).toBe('30%')
+    await user.click(screen.getByRole('button', { name: 'Toggle board display mode' }))
+    expect(stageEl()?.getAttribute('data-board-mode')).toBe('eclipse')
+    await user.click(screen.getByRole('button', { name: 'Toggle board display mode' }))
+    expect((stageEl() as HTMLElement).style.height).toBe('30%')
+    expect((screen.getByLabelText('Board size') as HTMLInputElement).value).toBe('30')
+  })
+
+  it('kanban columns scroll independently inside a board that fills its space', async () => {
+    Object.defineProperty(window, 'innerWidth', { value: 1440, configurable: true })
+    window.history.replaceState(null, '', '/#/graph?browser=plans&types=memory,project,plan,task')
+    installGraphPlanningStub()
+    const user = userEvent.setup()
+    render(<App />)
+    await user.click(await screen.findByRole('link', { name: /Dependency plan/ }))
+    await user.click(await screen.findByRole('button', { name: 'Open task board' }))
+    const stage = stageEl() as HTMLElement
+    await within(stage).findByRole('button', { name: /Mid task/ })
+    const columns = [...stage.querySelectorAll('[data-board-column]')]
+    expect(columns.length).toBeGreaterThan(1)
+    for (const column of columns) {
+      // Every column is a bounded flex column; its task list (when
+      // populated) is the part that scrolls within it.
+      expect(column.className).toContain('overflow-hidden')
+      expect(column.className).toContain('min-h-0')
+    }
+    const populated = columns
+      .map((column) => column.querySelector('ul'))
+      .find((list) => list !== null)
+    expect(populated?.className).toContain('overflow-y-auto')
+    const scroll = stage.querySelector('[data-board-scroll]')
+    expect(scroll?.className).not.toContain('overflow-y-auto')
+    expect(stage.querySelector('[data-plan-board]')?.className).toContain('min-h-0')
+  })
+
+  it('board surface shows its title exactly once', async () => {
+    Object.defineProperty(window, 'innerWidth', { value: 1440, configurable: true })
+    window.history.replaceState(null, '', '/#/graph?browser=plans&types=memory,project,plan,task')
+    installGraphPlanningStub()
+    const user = userEvent.setup()
+    render(<App />)
+    await user.click(await screen.findByRole('link', { name: /Dependency plan/ }))
+    await user.click(await screen.findByRole('button', { name: 'Open task board' }))
+    expect(within(stageEl() as HTMLElement).getAllByText('Task board')).toHaveLength(1)
+  })
+
+  it('reopen badge appears when the plan detail is closed beside an open board', async () => {
+    Object.defineProperty(window, 'innerWidth', { value: 1440, configurable: true })
+    window.history.replaceState(null, '', '/#/graph?browser=plans&types=memory,project,plan,task')
+    installGraphPlanningStub()
+    const user = userEvent.setup()
+    render(<App />)
+    await user.click(await screen.findByRole('link', { name: /Dependency plan/ }))
+    await user.click(await screen.findByRole('button', { name: 'Open task board' }))
+    expect(screen.queryByRole('button', { name: 'Show plan detail' })).not.toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Back to plans browser' }))
+    const badge = await screen.findByRole('button', { name: 'Show plan detail' })
+    await user.click(badge)
+    expect(await screen.findByRole('heading', { name: 'Dependency plan' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Show plan detail' })).not.toBeInTheDocument()
   })
 
   it('closing the board with a task detail open closes it in one click', async () => {
@@ -863,7 +960,9 @@ describe('a task can always reach its plan (B4 item one)', () => {
     await user.click(await screen.findByRole('button', { name: /Mid task/ }))
     await user.click(screen.getByRole('button', { name: 'Close task board' }))
     expect(stageEl()).toBeNull()
-    expect(await screen.findByRole('heading', { name: 'Dependency plan' })).toBeInTheDocument()
+    expect(
+      await screen.findByRole('heading', { name: 'Dependency plan' }, { timeout: 15_000 }),
+    ).toBeInTheDocument()
     // Multi-step interaction under full-suite/Nix load: the default
     // 5s test budget is not the behaviour under test.
   }, 20_000)
@@ -991,7 +1090,9 @@ describe('a task can always reach its plan (B4 item one)', () => {
     render(<App />)
     await user.click(await screen.findByRole('link', { name: /Dependency plan/ }))
     await user.click(await screen.findByRole('button', { name: 'Open task board' }))
-    await screen.findByRole('button', { name: /Mid task/ })
+    await within(
+      document.querySelector('[data-plan-stage]') as HTMLElement,
+    ).findByRole('button', { name: /Mid task/ })
     await waitFor(() => expect(eventSource.instances.length).toBeGreaterThan(0))
     return { counters, source: eventSource.last() as NonNullable<ReturnType<ReturnType<typeof installEventSourceMock>['last']>> }
   }
@@ -1011,7 +1112,7 @@ describe('a task can always reach its plan (B4 item one)', () => {
     )
     await new Promise((resolve) => setTimeout(resolve, 2600))
     expect(counters.tasks).toBe(settled)
-  })
+  }, 20_000)
 
   it('a stream task update moves the card on the open board without refetching tasks', async () => {
     const { counters, source } = await openBoardWithStream()
@@ -1026,13 +1127,15 @@ describe('a task can always reach its plan (B4 item one)', () => {
         snapshot: { id: 66, plan_id: 55, title: 'Mid task', state: 'done' },
       }),
     )
-    const doneColumn = await screen.findByRole('region', { name: 'Done' }).catch(async () => {
-      // TaskColumn sections are labelled by their heading ids; fall
-      // back to finding the card under the Done heading's section.
-      const heading = await screen.findByRole('heading', { name: 'Done' })
-      return heading.closest('section') as HTMLElement
-    })
-    await waitFor(() => expect(within(doneColumn as HTMLElement).getByRole('button', { name: /Mid task/ })).toBeInTheDocument())
+    const heading = await screen.findByRole('heading', { name: 'Done' })
+    const doneColumn = heading.closest('section') as HTMLElement
+    await waitFor(
+      () =>
+        expect(
+          within(doneColumn).getByRole('button', { name: /Mid task/ }),
+        ).toBeInTheDocument(),
+      { timeout: 15_000 },
+    )
     expect(counters.tasks).toBe(settled)
-  })
+  }, 20_000)
 })

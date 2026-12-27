@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useRef } from 'react'
+import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import type {
   ActivityStreamFrame,
   GraphNodeRecord,
@@ -6,7 +6,7 @@ import type {
   SubgraphEdge,
 } from '../../api/types'
 import { EmptyPanel, ErrorPanel } from '../../components/Feedback'
-import { CompressIcon } from '../../components/Icons'
+import { CompressIcon, EclipseModeIcon, StackModeIcon } from '../../components/Icons'
 import type { ActivityStreamStatus } from '../../hooks/useActivityStream'
 import { type CapabilityState, featureState } from '../../hooks/useCapabilities'
 import type { ConnectionState } from '../../hooks/useConnection'
@@ -473,6 +473,10 @@ function TaskBoardSurface({
   onSelectTask,
   liveFrames,
   boardMode = 'eclipse',
+  boardSizePct = 50,
+  onBoardSizeChange,
+  boardDetailLabel,
+  onShowBoardDetail,
 }: {
   planId: number
   route: GraphRoute
@@ -485,6 +489,10 @@ function TaskBoardSurface({
   // patches its task summaries from the payloads (no polling).
   liveFrames?: readonly ActivityStreamFrame[]
   boardMode?: 'eclipse' | 'stacked'
+  boardSizePct?: number
+  onBoardSizeChange?: (pct: number) => void
+  boardDetailLabel?: string | null
+  onShowBoardDetail?: () => void
 }) {
   const stageRef = useRef<HTMLDivElement | null>(null)
   useEffect(() => {
@@ -508,26 +516,21 @@ function TaskBoardSurface({
       status: route.planStatus,
       view,
     })
-  const modeLinkClass = (mode: 'eclipse' | 'stacked') =>
-    `px-3 py-1.5 text-[11px] font-medium ${
-      boardMode === mode ? 'bg-teal-soft text-teal-ink' : 'text-ink-soft hover:text-ink'
-    }`
+  const stacked = boardMode === 'stacked'
   return (
     <div
       ref={stageRef}
       tabIndex={-1}
       data-plan-stage
       data-board-mode={boardMode}
+      style={stacked ? { height: `${boardSizePct}%` } : undefined}
       className={
-        boardMode === 'stacked'
-          ? 'relative h-[42%] shrink-0 overflow-auto border-t border-line-dark bg-canvas p-4 outline-none'
-          : 'absolute inset-0 overflow-auto bg-canvas p-4 outline-none'
+        stacked
+          ? 'relative flex shrink-0 flex-col overflow-hidden border-t border-line-dark bg-canvas p-4 outline-none'
+          : 'absolute inset-0 flex flex-col overflow-hidden bg-canvas p-4 outline-none'
       }
     >
-      <div className="mb-3 flex flex-wrap items-center gap-2">
-        <span className="text-[10px] font-semibold uppercase tracking-[0.12em] text-muted-dark">
-          Task board
-        </span>
+      <div className="mb-3 flex shrink-0 flex-wrap items-center gap-2">
         <fieldset className="inline-flex overflow-hidden rounded border border-line-dark p-0">
           <legend className="sr-only">Plan view</legend>
           <a
@@ -555,23 +558,44 @@ function TaskBoardSurface({
             Dependencies
           </a>
         </fieldset>
-        <fieldset className="inline-flex overflow-hidden rounded border border-line-dark p-0">
-          <legend className="sr-only">Board display mode</legend>
-          <a
-            href={graphRouteHref(route, { boardMode: 'eclipse' })}
-            aria-current={boardMode === 'eclipse' ? 'true' : undefined}
-            className={modeLinkClass('eclipse')}
+        <a
+          href={graphRouteHref(route, { boardMode: stacked ? 'eclipse' : 'stacked' })}
+          role="button"
+          aria-pressed={stacked}
+          aria-label="Toggle board display mode"
+          title={stacked ? 'Show board eclipsing graph' : 'Show board stacked under graph'}
+          className="inline-flex h-7 w-9 items-center justify-center rounded border border-line-dark text-ink-soft hover:text-ink focus-visible:outline-2 focus-visible:outline-teal-300"
+        >
+          {stacked ? (
+            <EclipseModeIcon className="h-4 w-4" />
+          ) : (
+            <StackModeIcon className="h-4 w-4" />
+          )}
+        </a>
+        {stacked && (
+          <label className="flex items-center gap-2 text-[11px] font-medium text-ink-soft">
+            Board size
+            <input
+              type="range"
+              min={20}
+              max={85}
+              step={5}
+              value={boardSizePct}
+              aria-label="Board size"
+              onChange={(event) => onBoardSizeChange?.(Number(event.target.value))}
+              className="w-36 accent-teal"
+            />
+          </label>
+        )}
+        {boardDetailLabel && (
+          <button
+            type="button"
+            className="inline-flex items-center gap-1.5 rounded-full bg-surface-raised px-2.5 py-1 text-[11px] font-medium whitespace-nowrap text-ink-soft shadow-sm hover:text-ink focus-visible:outline-2 focus-visible:outline-teal-300"
+            onClick={onShowBoardDetail}
           >
-            Eclipse
-          </a>
-          <a
-            href={graphRouteHref(route, { boardMode: 'stacked' })}
-            aria-current={boardMode === 'stacked' ? 'true' : undefined}
-            className={`${modeLinkClass('stacked')} border-l border-line-dark`}
-          >
-            Stacked under graph
-          </a>
-        </fieldset>
+            {boardDetailLabel}
+          </button>
+        )}
         <span className="text-[10px] text-muted-dark">Esc to close</span>
         <button
           type="button"
@@ -627,6 +651,8 @@ export function GraphBoardSection({
   boardPlanId,
   boardMode,
   boardFrames,
+  boardDetailLabel,
+  onShowBoardDetail,
   focusDetailLabel,
   onShowFocusDetail,
   onStageSelectTask,
@@ -676,6 +702,8 @@ export function GraphBoardSection({
   boardPlanId?: number | null
   boardMode?: 'eclipse' | 'stacked'
   boardFrames?: readonly ActivityStreamFrame[]
+  boardDetailLabel?: string | null
+  onShowBoardDetail?: () => void
   focusDetailLabel?: string | null
   onShowFocusDetail?: () => void
   onStageSelectTask?: (taskId: number) => void
@@ -694,6 +722,10 @@ export function GraphBoardSection({
   onDismissNotice: () => void
   onClearProjectFilter: () => void
 }) {
+  // Stacked board's share of the canvas column height; session
+  // state on this section, so it survives mode toggles while the
+  // board session lasts.
+  const [boardSizePct, setBoardSizePct] = useState(50)
   const resolvedBoardMode = boardMode ?? route.boardMode
   const boardEclipsed =
     boardPlanId !== null && boardPlanId !== undefined && resolvedBoardMode !== 'stacked'
@@ -839,6 +871,10 @@ export function GraphBoardSection({
         <TaskBoardSurface
           liveFrames={boardFrames}
           boardMode={resolvedBoardMode}
+          boardSizePct={boardSizePct}
+          onBoardSizeChange={setBoardSizePct}
+          boardDetailLabel={boardDetailLabel}
+          onShowBoardDetail={onShowBoardDetail}
           planId={boardPlanId}
           route={route}
           capabilities={capabilities}

@@ -192,9 +192,9 @@ export function PlanBoardSection({
       ref={sectionRef}
       data-plan-board
       aria-label={route.view === 'deps' ? 'Task dependencies' : 'Task board'}
-      className="panel-raised min-w-0 overflow-hidden"
+      className="panel-raised flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden"
     >
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line px-3 py-2">
+      <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-line px-3 py-2">
         <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-muted">
           {route.view === 'deps' ? 'Dependency graph' : 'Task board'}
         </p>
@@ -253,16 +253,18 @@ export function PlanBoardSection({
             />
           )}
           {route.view === 'deps' ? (
-            <PlanDependencyGraph
+            <div className="min-h-0 flex-1 overflow-auto">
+              <PlanDependencyGraph
               tasks={taskSummaries}
               planId={planId}
               route={route}
               selectedTaskId={route.taskId}
-              onSelectTask={onSelectTask}
-            />
+                onSelectTask={onSelectTask}
+              />
+            </div>
           ) : (
-            <div data-board-scroll className="plan-board-scroll">
-              <div className="plan-board-columns">
+            <div data-board-scroll className="plan-board-scroll min-h-0 flex-1">
+              <div className="plan-board-columns h-full">
                 {TASK_STATES.map((taskState) => (
                   <TaskColumn
                     key={taskState.value}
