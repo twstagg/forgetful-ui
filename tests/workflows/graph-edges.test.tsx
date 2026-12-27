@@ -476,14 +476,14 @@ describe('graph edge legend and filter', () => {
       await screen.findByRole('heading', { name: 'Graph around memory #1' }),
     ).toBeInTheDocument()
     expect(await screen.findByText(/4 nodes/)).toBeInTheDocument()
-    expect(screen.getByText(/3 edges/)).toBeInTheDocument()
+    expect(await screen.findByText(/3 edges/)).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Depth 2' })).toBeInTheDocument()
 
     await user.click(screen.getByRole('checkbox', { name: 'Show Entity relationship connections' }))
 
     await waitFor(() => expect(window.location.hash).toContain('hideEdges=entity-relationship'))
     expect(await screen.findByText(/4 nodes/)).toBeInTheDocument()
-    expect(screen.getByText(/2 edges/)).toBeInTheDocument()
+    expect(await screen.findByText(/2 edges/)).toBeInTheDocument()
     expect(screen.queryByText(/hidden because an endpoint is outside/)).not.toBeInTheDocument()
     expect(
       fetcher.requests.filter((r) => r.url.pathname === '/api/v1/graph/subgraph'),
