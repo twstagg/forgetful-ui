@@ -5,7 +5,7 @@ import type { ConnectionState } from '../hooks/useConnection'
 import { useGraphInspectorClear } from '../hooks/useKeyboardShortcuts'
 import type { EdgeGroupId } from '../lib/graphEdges'
 import { nodeFocusLabel, nodeTypeLabel, parseGraphNodeId } from '../lib/graphStyle'
-import type { GraphNodeBudget, GraphRoute } from '../router'
+import type { GraphLoadMode, GraphNodeBudget, GraphRoute } from '../router'
 import { navigate, pushNavigate, replaceNavigate } from '../router'
 import { GraphBoardSection } from './graph/canvas'
 import { focusGate, summarizeGraphEdges } from './graph/clusters'
@@ -16,7 +16,12 @@ import {
   RightColumn,
 } from './graph/columns'
 import { useFocusedGraph, useOverviewGraph } from './graph/data'
-import { ActivityStreamProvider, useMergedGraph, useNodeDetail } from './graph/patching'
+import {
+  ActivityStreamProvider,
+  accessHighlightNodeId,
+  useMergedGraph,
+  useNodeDetail,
+} from './graph/patching'
 import {
   directBrowserIdRaw,
   selectedPlanTaskFor,
@@ -35,7 +40,6 @@ import {
   type GraphLayoutState,
   graphLayoutDefaults,
   graphRouteHref,
-  MAX_NODES,
   nextGraphBudget,
   readGraphLayout,
   serializeGraphLayout,
@@ -278,14 +282,16 @@ function GraphShellOverview({
       ? {
           includedTypes: null,
           scopedProjectId: route.projectId ?? (focus?.type === 'project' ? focus.id : null),
-          budgetCap: route.budget === 'all' ? null : (route.budget ?? MAX_NODES),
+          budgetCap: route.budget === null || route.budget === 'all' ? null : route.budget,
           requireConnection: true,
+          obsolete: route.graphObsolete,
         }
       : {
           includedTypes: new Set(ov.effectiveTypes),
           scopedProjectId: route.projectId,
           budgetCap: typeof route.budget === 'number' ? route.budget : null,
           requireConnection: false,
+          obsolete: route.graphObsolete,
         },
   })
   mergeRef.current = merge
@@ -316,6 +322,20 @@ function GraphShellOverview({
       data: {},
     }
   }, [effectiveNode, route.focus])
+  // Canonicalise an explicitly compact address on load: load=compact
+  // is the default and spells no cross state, so both leave the
+  // address (replace, no extra history entry).
+  useEffect(() => {
+    if (typeof window === 'undefined') return
+    const query = window.location.hash.split('?', 2)[1] ?? ''
+    const params = new URLSearchParams(query)
+    if (
+      params.get('load') === 'compact' ||
+      (route.loadMode === 'compact' && !route.crossPageEdges)
+    ) {
+      replaceNavigate(graphRouteHref(route, { crossPageEdges: true }))
+    }
+  }, [route])
   // The staged board belongs to its plan: selecting another record
   // (or a different plan) closes it; selecting its tasks keeps it.
   useEffect(() => {
@@ -714,7 +734,14 @@ function GraphShellOverview({
         // Close the browser surface; the column closes with it
         // (the detail surface is not open behind it).
         setBrowseCollection('')
-        pushNavigate(graphRouteHref(route, { browser: null, browserId: null, browserIdRaw: null }))
+        pushNavigate(
+          graphRouteHref(route, {
+            browser: null,
+            browserId: null,
+            browserIdRaw: null,
+            ...(id === 'search' ? { searchQ: null } : {}),
+          }),
+        )
         setLayout((current) => ({ ...current, leftOpen: false }))
         return
       }
@@ -773,11 +800,11 @@ function GraphShellOverview({
   useEffect(() => {
     const onFocusSearch = () => {
       clearSelection()
-      setBrowseCollection('memories')
+      setBrowseCollection('search')
       setLeftView('browser')
       setLayout((current) => ({ ...current, leftOpen: true }))
       pushNavigate(
-        graphRouteHref(route, { browser: 'memories', browserId: null, browserIdRaw: null }),
+        graphRouteHref(route, { browser: 'search', browserId: null, browserIdRaw: null }),
       )
     }
     window.addEventListener('forgetful-ui:focus-search', onFocusSearch)
@@ -814,9 +841,66 @@ function GraphShellOverview({
   const graphLoading = isFocused
     ? gate === 'open' && fg.graphState.status === 'loading'
     : ov.overviewState.status === 'loading'
+  // Activity-access highlight: automatic while the live stream is
+  // connected. A read/query/access frame briefly rings the accessed
+  // node (and warms its edges) on the canvas — purely visual, no
+  // camera move, no selection, no reload — in every load mode, and
+  // it expires on a short timer. Frames only arrive while the
+  // stream is connected and not paused, so delivery is the gate;
+  // pausing (the Connected button or the rail switch, which also
+  // arrives here as paused) or disabling the stream clears any live
+  // highlight, while a transient reconnect keeps the short-lived
+  // ring until it expires. There is no separate toggle. Hover and
+  // selection highlights still win in the canvas drawing where
+  // they overlap.
+  const [accessHighlightId, setAccessHighlightId] = useState<string | null>(null)
+  const accessHighlightTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const accessHighlightSeqRef = useRef<number | null>(null)
+  useEffect(() => {
+    if (stream.status === 'paused' || stream.status === 'disabled') {
+      setAccessHighlightId(null)
+      return
+    }
+    const frame = stream.lastEvent
+    if (frame === null || frame.seq === accessHighlightSeqRef.current) return
+    const nodeId = accessHighlightNodeId(frame)
+    if (nodeId === null) return
+    accessHighlightSeqRef.current = frame.seq
+    setAccessHighlightId(nodeId)
+    if (accessHighlightTimerRef.current !== null) {
+      clearTimeout(accessHighlightTimerRef.current)
+    }
+    accessHighlightTimerRef.current = setTimeout(() => setAccessHighlightId(null), 3000)
+  }, [stream.lastEvent, stream.status])
+  useEffect(
+    () => () => {
+      if (accessHighlightTimerRef.current !== null) {
+        clearTimeout(accessHighlightTimerRef.current)
+      }
+    },
+    [],
+  )
+
   const onBudgetChange = isFocused
     ? (next: GraphNodeBudget | string | null) => navigate(graphRouteHref(route, { budget: next }))
     : (next: GraphNodeBudget | string | null) => ov.updateRoute({ budget: next })
+  const onLoadModeChange = useCallback(
+    (mode: GraphLoadMode) =>
+      navigate(
+        graphRouteHref(route, {
+          loadMode: mode,
+          batchSize: route.batchSize,
+          // Compact implies cross-page edges: choosing it clears
+          // any cross=0 from the address.
+          ...(mode === 'compact' ? { crossPageEdges: true } : {}),
+        }),
+      ),
+    [route],
+  )
+  const onBatchSizeChange = useCallback(
+    (batchSize: number) => navigate(graphRouteHref(route, { loadMode: 'parallel', batchSize })),
+    [route],
+  )
   const onCrossPageEdgesChange = isFocused
     ? (enabled: boolean) => navigate(graphRouteHref(route, { crossPageEdges: enabled }))
     : (enabled: boolean) => ov.updateRoute({ crossPageEdges: enabled })
@@ -836,9 +920,15 @@ function GraphShellOverview({
             browseCollection={browseCollection}
             onCloseBrowseCollection={() => {
               // Close the browser surface even when it is showing
-              // as the fallback for an empty detail state.
+              // as the fallback for an empty detail state. Closing
+              // search also clears its query parameter.
               setBrowseCollection('')
-              navigate(graphRouteHref(route, { browser: null }))
+              navigate(
+                graphRouteHref(route, {
+                  browser: null,
+                  ...(browseCollection === 'search' ? { searchQ: null } : {}),
+                }),
+              )
               if (leftView === 'browser') {
                 setLayout((current) => ({ ...current, leftOpen: false }))
               }
@@ -909,13 +999,13 @@ function GraphShellOverview({
             onSkippedEdges={setSkippedEdges}
             layout={layout}
             setLayout={setLayout}
-            sheetLayout={sheetLayout}
             connection={connection}
             onToggleStream={handleStreamControlClick}
             onToggleStreamPanel={toggleStreamPanel}
             effectiveStreamOpen={effectiveStreamOpen}
             effectiveInViewOpen={showInView}
             sheetCovering={isMobile && (leftSurfaceVisible || effectiveStreamOpen || showInView)}
+            titleCovered={sheetLayout && leftSurfaceVisible}
             onToggleInView={toggleInViewPanel}
             boardPlanId={boardPlanId}
             boardMode={route.boardMode}
@@ -923,6 +1013,9 @@ function GraphShellOverview({
             boardDetailLabel={boardDetailLabel}
             onShowBoardDetail={showBoardDetail}
             onNewTask={openNewTaskForBoard}
+            accessHighlightId={accessHighlightId}
+            onLoadModeChange={onLoadModeChange}
+            onBatchSizeChange={onBatchSizeChange}
             focusDetailLabel={focusDetailLabel}
             onShowFocusDetail={handleShowFocusDetail}
             writesAdvertised={writesAdvertised}

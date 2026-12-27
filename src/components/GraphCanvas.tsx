@@ -35,12 +35,20 @@ interface GraphCanvasProps {
   /** Edges skipped because an endpoint is outside the current node set. */
   onSkippedEdges?: (count: number) => void
   /**
-   * Initial load in progress: interactions lock, arrivals are
-   * worker-refined and gently settled per batch, and the camera
-   * widens incrementally (never zooming back in) as bounds grow.
-   * Snapshot-restore resumes after the load lands.
+   * Initial load in progress: camera input is locked until the load
+   * completes, arrivals are worker-refined and gently settled per
+   * batch, and the camera widens only when placed bounds spill past
+   * the current view. One settled fit at load completion frames the
+   * whole corpus the same way in every load mode.
    */
   loading?: boolean
+  depth?: number
+  /**
+   * Node id briefly highlighted because the activity stream reported
+   * it accessed, or null. Purely visual: it never moves the camera,
+   * and hover/selection highlights still win where they overlap.
+   */
+  accessHighlightId?: string | null
 }
 
 const HIGHLIGHT = '#f6d7d6'
@@ -128,6 +136,8 @@ export default function GraphCanvas({
   onSkippedEdges,
   theme = 'dark',
   loading = false,
+  depth,
+  accessHighlightId = null,
 }: GraphCanvasProps) {
   const dark = theme !== 'light'
   const highlight = dark ? HIGHLIGHT : '#9d2c3d'
@@ -140,6 +150,8 @@ export default function GraphCanvas({
   const ringHighlighted = dark ? '#9ce7dc' : '#0a5c55'
   const ringOuterHighlighted = dark ? 'rgba(156, 231, 220, 0.65)' : 'rgba(10, 92, 85, 0.5)'
   const ringOuterCenter = dark ? 'rgba(94, 234, 212, 0.45)' : 'rgba(22, 35, 46, 0.4)'
+  const accessRing = dark ? '#fbbf24' : '#b45309'
+  const accessLink = dark ? 'rgba(251, 191, 36, 0.95)' : 'rgba(180, 83, 9, 0.95)'
   const containerRef = useRef<HTMLDivElement | null>(null)
   const graphRef = useRef<ForceGraphMethods<GraphNode, GraphLink> | undefined>(undefined)
   const autoFitPending = useRef(true)
@@ -159,6 +171,30 @@ export default function GraphCanvas({
   const prevSelectedRef = useRef<string | null>(null)
   const lastDragEndAtRef = useRef(0)
   const userInteractedRef = useRef(false)
+  const prevSyncDepthRef = useRef<number | null>(null)
+  // A depth change arms this instead of reframing immediately: the
+  // new neighbourhood has landed but its layout has not settled, so
+  // fitting now would frame the old positions. The engine-stop
+  // handler consumes it once the settled bounds exist. A manual
+  // pan/zoom after arming cancels it (the user's camera wins).
+  const depthRefitPendingRef = useRef(false)
+  // Armed by the first batch of an overview load and consumed once
+  // at engine stop after loading completes: one settled fit frames
+  // the finished corpus identically whether pages arrived one at a
+  // time (sequential), in bursts (parallel) or in a single compact
+  // response. A manual pan/zoom after the load cancels it.
+  const loadSettleFitPendingRef = useRef(false)
+  // The one reheat allowed in the post-request settle window: while
+  // the settled fit is pending, commits must not snapshot-jump,
+  // widen or re-stimulate the simulation per batch. That repeated
+  // camera/simulation stimulation after the last request landed is
+  // the remaining loading wiggle.
+  const settleReheatedRef = useRef(false)
+  // The camera target of the last during-load widen. Batches whose
+  // widen would land (nearly) there do not restart a camera glide:
+  // repeated 600ms tweens retriggered per batch are what read as
+  // jiggle while nodes attach.
+  const lastWidenTargetRef = useRef<{ k: number; cx: number; cy: number } | null>(null)
   const loadingRef = useRef(loading)
   loadingRef.current = loading
   const loadingFitDoneRef = useRef(false)
@@ -174,6 +210,15 @@ export default function GraphCanvas({
     }
   }, [])
   const [hoveredId, setHoveredId] = useState<string | null>(null)
+
+  // A load owns the camera: input is locked for its duration (the
+  // handlers and the library flags below both ignore it), so widen
+  // decisions during the load never consult a stale interaction.
+  useEffect(() => {
+    if (!loading) return
+    userInteractedRef.current = false
+    lastWidenTargetRef.current = null
+  }, [loading])
 
   useEffect(() => {
     const element = containerRef.current
@@ -303,10 +348,18 @@ export default function GraphCanvas({
             return source !== null && target !== null ? [{ source, target }] : []
           })
           const computed = await computePositionsInWorker(layoutNodes, layoutLinks, 80)
-          if (loadingRef.current) {
-            // During load the sim is held (short cooldown), so
-            // arrivals can glide to their refined spots frame by
-            // frame instead of teleporting per batch.
+          if (
+            loadingRef.current ||
+            loadSettleFitPendingRef.current ||
+            glideTargetsRef.current.size > 0
+          ) {
+            // During load (and the settle window after the last
+            // request, until the settled fit lands and the queued
+            // refinements drain) arrivals glide to their refined
+            // spots frame by frame instead of teleporting per batch
+            // and then drifting under a fresh reheat. A direct
+            // landing after the fit would also bump a commit whose
+            // snapshot restore jumps the camera.
             for (const id of queued) {
               const stored = store.nodeById.get(id)
               const pos = computed.get(id)
@@ -339,7 +392,11 @@ export default function GraphCanvas({
   // Incremental fit: when the placed bounds spill outside the
   // view, glide the camera (zoom out only, centre easing toward
   // the bounds centre over a long transition) so growth reads as
-  // the view opening up, never as a jump or a zoom-in.
+  // the view opening up, never as a jump or a zoom-in. When the
+  // placed nodes already fit the view this does nothing: during a
+  // paged load the camera stays exactly where it is instead of
+  // reframing after every batch, which read as shaking while the
+  // graph stitched and grew underneath it.
   const widenIfBoundsExceedView = (graph: ForceGraphMethods<GraphNode, GraphLink>): void => {
     const bounds = graphBounds(storeRef.current.nodes)
     if (bounds === null || size.width === 0 || size.height === 0) return
@@ -357,8 +414,24 @@ export default function GraphCanvas({
         )
       ) {
         const fitK = fitZoomForBounds(bounds, size.width, size.height, 72)
+        const cx = (bounds.minX + bounds.maxX) / 2
+        const cy = (bounds.minY + bounds.maxY) / 2
+        // Only when nodes sit outside the current camera, and only
+        // once per material change: a batch whose widen lands where
+        // the last one already aimed must not restart the glide
+        // (that restart-every-batch motion is the loading jiggle).
+        const last = lastWidenTargetRef.current
+        const centreTolerance = Math.max(4, (size.width / Math.max(k, 0.001)) * 0.02)
+        if (
+          last !== null &&
+          Math.abs(fitK - last.k) <= last.k * 0.02 &&
+          Math.hypot(cx - last.cx, cy - last.cy) <= centreTolerance
+        ) {
+          return
+        }
+        lastWidenTargetRef.current = { k: fitK, cx, cy }
         if (fitK < k * 0.98) graph.zoom(fitK, 600)
-        graph.centerAt((bounds.minX + bounds.maxX) / 2, (bounds.minY + bounds.maxY) / 2, 600)
+        graph.centerAt(cx, cy, 600)
       }
     } catch {
       // Camera not ready (canvas unsized): the next batch retries.
@@ -403,10 +476,24 @@ export default function GraphCanvas({
       for (const link of store.links) {
         const source = endpointId(link.source)
         const target = endpointId(link.target)
-        if (source && target && target.startsWith('project_')) projectOf.set(source, target)
+        if (source && target?.startsWith('project_')) projectOf.set(source, target)
       }
       projectOfRef.current = projectOf
       if (arrivedIds.length > 0) scheduleRefine(arrivedIds)
+      // A depth change arms one settled refit (consumed at engine
+      // stop, below): the new neighbourhood has just landed in the
+      // store, but its nodes still sit in the previous layout until
+      // the simulation settles them, so fitting here would frame
+      // the old bounds. Paged loads do not reframe here at all —
+      // the restore effect widens only when growth actually spills
+      // past the view.
+      const depthChanged =
+        centerId !== undefined &&
+        prevSyncDepthRef.current !== null &&
+        depth !== undefined &&
+        depth !== prevSyncDepthRef.current
+      if (depth !== undefined) prevSyncDepthRef.current = depth
+      if (depthChanged && store.nodes.length > 0) depthRefitPendingRef.current = true
       onSkippedEdges?.(skippedEdges)
       setHoveredId(null)
       if (containerRef.current) containerRef.current.dataset.graphEngine = 'running'
@@ -437,25 +524,57 @@ export default function GraphCanvas({
       return
     }
     if (loading) {
-      // Incremental growth: frame on the first batch, then widen
-      // only (zoom monotonic out) as bounds grow, with a gentle
-      // reheat per batch so arrivals settle where they land.
-      // Worker refinement (sync effect) spreads each batch among
-      // the placed nodes meanwhile; there is no end-of-load snap.
+      // Incremental growth with the camera locked: frame on the
+      // first batch, then widen only when placed bounds spill past
+      // the current view, in every load mode. Batches whose nodes
+      // already fit (or whose widen target barely moved) leave the
+      // camera untouched, so stitching and growth never shake the
+      // view. Worker refinement (sync effect) spreads each batch
+      // among the placed nodes meanwhile.
       if (storeRef.current.nodes.length > 0) {
         if (!loadingFitDoneRef.current) {
-          loadingFitDoneRef.current = true
-          // Overview framing consumes the one-time fit; a focused view
-          // keeps it pending so the settled neighbourhood gets its fit.
-          if (!centerId) autoFitPending.current = false
-          graph.zoomToFit(250, 72)
-        } else if (!userInteractedRef.current) {
+          // A first batch whose nodes all sit on one seeded point has
+          // no spread to fit yet: the library fit divides by a zero
+          // bbox and can report a NaN zoom, so retry on the next
+          // batch once refinement has spread them.
+          const firstBounds = graphBounds(storeRef.current.nodes)
+          const hasSpread =
+            firstBounds !== null &&
+            (firstBounds.maxX - firstBounds.minX > 0 || firstBounds.maxY - firstBounds.minY > 0)
+          if (hasSpread) {
+            loadingFitDoneRef.current = true
+            if (!centerId) {
+              // Overview: keep the settled fit armed (consumed at
+              // engine stop after the load completes) so the final
+              // framing is the same one glide in sequential,
+              // parallel and compact loads alike, instead of
+              // wherever the last per-batch widen happened to stop.
+              autoFitImmediate.current = false
+              loadSettleFitPendingRef.current = true
+              settleReheatedRef.current = false
+            }
+            graph.zoomToFit(250, 72)
+          }
+        } else {
           widenIfBoundsExceedView(graph)
         }
       }
       return
     }
     loadingFitDoneRef.current = false
+    if (loadSettleFitPendingRef.current) {
+      // Post-request settle window: arrivals glide (refine path
+      // above), the camera does not move, and the simulation is
+      // reheated exactly once so the layout settles before the
+      // one engine-stop fit frames it. No snapshot restore (that
+      // instant jump fought the widen/settle tweens), no widen
+      // restart, no per-commit reheat.
+      if (!settleReheatedRef.current && dataVersion > 0 && storeRef.current.nodes.length > 0) {
+        settleReheatedRef.current = true
+        graph.d3ReheatSimulation()
+      }
+      return
+    }
     if (
       autoFitPending.current &&
       autoFitImmediate.current &&
@@ -573,6 +692,9 @@ export default function GraphCanvas({
     prevCenterIdRef.current = centerId
     cameraSnapshot.current = null
     loadingFitDoneRef.current = false
+    loadSettleFitPendingRef.current = false
+    settleReheatedRef.current = false
+    lastWidenTargetRef.current = null
     // Arm the one-time settled fit for the new view (overview return
     // included): onEngineStop fits once the new view's layout has
     // settled, instead of fitting the bounds the previous view left
@@ -653,6 +775,16 @@ export default function GraphCanvas({
     return endpointId(link.source) === activeId || endpointId(link.target) === activeId
   }
 
+  // The activity-access highlight is secondary to hover/selection:
+  // it rings the accessed node and warms its edges, but wherever
+  // the hover/selection highlight already applies, that colour wins.
+  function linkIsAccess(link: GraphLink): boolean {
+    if (accessHighlightId === null || linkIsActive(link)) return false
+    return (
+      endpointId(link.source) === accessHighlightId || endpointId(link.target) === accessHighlightId
+    )
+  }
+
   const drawNode = useMemo(
     () =>
       (node: GraphNode, context: CanvasRenderingContext2D, globalScale: number): void => {
@@ -663,27 +795,46 @@ export default function GraphCanvas({
         const hovered = node.id === hoveredId
         const isCenter = node.id === centerId
         const highlighted = highlightedNodeIds.has(node.id)
+        const accessHighlighted = node.id === accessHighlightId && !selected && !hovered
         const showProjectLabel = node.type === 'project'
         const showMemoryLabel =
           node.type === 'memory' && (selected || hovered || globalScale >= 1.15)
-        const showLabel = showProjectLabel || showMemoryLabel || selected || hovered
+        const showLabel =
+          showProjectLabel || showMemoryLabel || selected || hovered || accessHighlighted
 
         context.beginPath()
         context.arc(x, y, radius, 0, Math.PI * 2)
         context.fillStyle = nodeColorFor(node.type, dark)
         context.fill()
-        context.lineWidth = selected || hovered ? 2.4 : highlighted ? 1.8 : isCenter ? 1.7 : 1
+        context.lineWidth =
+          selected || hovered
+            ? 2.4
+            : accessHighlighted
+              ? 2.2
+              : highlighted
+                ? 1.8
+                : isCenter
+                  ? 1.7
+                  : 1
         context.strokeStyle =
           selected || hovered
             ? highlight
-            : highlighted
-              ? ringHighlighted
-              : isCenter
-                ? ringCenter
-                : ringDefault
+            : accessHighlighted
+              ? accessRing
+              : highlighted
+                ? ringHighlighted
+                : isCenter
+                  ? ringCenter
+                  : ringDefault
         context.stroke()
 
-        if (isCenter || highlighted) {
+        if (accessHighlighted) {
+          context.beginPath()
+          context.arc(x, y, radius + 3.5, 0, Math.PI * 2)
+          context.strokeStyle = accessRing
+          context.lineWidth = 1.4
+          context.stroke()
+        } else if (isCenter || highlighted) {
           context.beginPath()
           context.arc(x, y, radius + 3.5, 0, Math.PI * 2)
           context.strokeStyle = highlighted ? ringOuterHighlighted : ringOuterCenter
@@ -696,7 +847,8 @@ export default function GraphCanvas({
           context.font = `${fontSize}px ui-sans-serif, system-ui, sans-serif`
           context.textAlign = 'center'
           context.textBaseline = 'top'
-          context.fillStyle = selected || hovered ? labelBright : labelColor
+          context.fillStyle =
+            selected || hovered ? labelBright : accessHighlighted ? accessRing : labelColor
           const limit = selected || hovered ? 34 : 24
           context.fillText(shorten(node.label, limit), x, y + radius + 3 / globalScale)
         }
@@ -715,6 +867,8 @@ export default function GraphCanvas({
       ringHighlighted,
       ringOuterCenter,
       ringOuterHighlighted,
+      accessHighlightId,
+      accessRing,
     ],
   )
 
@@ -763,12 +917,28 @@ export default function GraphCanvas({
       className="relative h-full w-full"
       role="img"
       aria-label={`Knowledge graph with ${nodes.length} nodes and ${edges.length} edges`}
+      data-access-highlight={
+        accessHighlightId !== null && nodes.some((node) => node.id === accessHighlightId)
+          ? accessHighlightId
+          : undefined
+      }
       onPointerLeave={() => setHoveredId(null)}
       onPointerDown={() => {
+        // Locked while loading: the attempt changes nothing (no
+        // pause state, no cancelled reframing) and the load keeps
+        // owning the camera until it completes.
+        if (loading) return
         userInteractedRef.current = true
+        depthRefitPendingRef.current = false
+        loadSettleFitPendingRef.current = false
+        settleReheatedRef.current = false
       }}
       onWheel={() => {
+        if (loading) return
         userInteractedRef.current = true
+        depthRefitPendingRef.current = false
+        loadSettleFitPendingRef.current = false
+        settleReheatedRef.current = false
       }}
     >
       {size.width > 0 && size.height > 0 && canvasSupported && (
@@ -804,28 +974,34 @@ export default function GraphCanvas({
           linkColor={(link) =>
             linkIsActive(link)
               ? highlightLink
-              : withAlpha(
-                  dark
-                    ? edgeGroupStyleFor(link.type).color
-                    : edgeGroupStyleFor(link.type).chromeColor,
-                  0.55,
-                )
+              : linkIsAccess(link)
+                ? accessLink
+                : withAlpha(
+                    dark
+                      ? edgeGroupStyleFor(link.type).color
+                      : edgeGroupStyleFor(link.type).chromeColor,
+                    0.55,
+                  )
           }
-          linkWidth={(link) => (linkIsActive(link) ? 1.8 : edgeGroupStyleFor(link.type).width)}
+          linkWidth={(link) =>
+            linkIsActive(link) ? 1.8 : linkIsAccess(link) ? 2.2 : edgeGroupStyleFor(link.type).width
+          }
           linkLineDash={(link) => {
-            if (linkIsActive(link)) return null
+            if (linkIsActive(link) || linkIsAccess(link)) return null
             return scaledDash(edgeGroupStyleFor(link.type).dash, zoomRef.current)
           }}
           linkDirectionalArrowLength={4}
           linkDirectionalArrowColor={(link) =>
             linkIsActive(link)
               ? highlightLink
-              : withAlpha(
-                  dark
-                    ? edgeGroupStyleFor(link.type).color
-                    : edgeGroupStyleFor(link.type).chromeColor,
-                  0.8,
-                )
+              : linkIsAccess(link)
+                ? accessLink
+                : withAlpha(
+                    dark
+                      ? edgeGroupStyleFor(link.type).color
+                      : edgeGroupStyleFor(link.type).chromeColor,
+                    0.8,
+                  )
           }
           linkDirectionalArrowRelPos={0.92}
           onNodeHover={(node) => setHoveredId(node ? String(node.id) : null)}
@@ -847,12 +1023,45 @@ export default function GraphCanvas({
             const graph = graphRef.current
             if (!graph || loading) return
             const needsFit = autoFitPending.current || earlyRefitPending.current
-            if (needsFit && storeRef.current.nodes.length > 0) {
+            // A depth change fits here, once the new neighbourhood
+            // has settled — growth and shrinkage alike — instead of
+            // at the moment the depth changed, when only the old
+            // layout existed to frame.
+            const depthFit = depthRefitPendingRef.current
+            // The load-completion fit lands here too: the handler
+            // returns early while loading, so the first engine stop
+            // after the load is the settled state every load mode
+            // shares.
+            const settleFit = loadSettleFitPendingRef.current
+            if ((needsFit || depthFit || settleFit) && storeRef.current.nodes.length > 0) {
               autoFitPending.current = false
               earlyRefitPending.current = false
+              depthRefitPendingRef.current = false
+              loadSettleFitPendingRef.current = false
+              settleReheatedRef.current = false
+              lastWidenTargetRef.current = null
               // Glide to the settled fit unless it would clamp past
               // 1.5, which stays instant (the clamp reads zoom()).
               const bounds = graphBounds(storeRef.current.nodes)
+              const hasSpread =
+                bounds !== null && (bounds.maxX - bounds.minX > 0 || bounds.maxY - bounds.minY > 0)
+              if (!hasSpread) {
+                // A single placed node (or a coincident stack) has no
+                // spread to fit: centre on the point at the clamped
+                // zoom instead of asking the library to fit a zero
+                // bbox (which leaves its max auto-zoom in place and
+                // blocks further zoom-in).
+                if (bounds !== null) {
+                  graph.centerAt(
+                    (bounds.minX + bounds.maxX) / 2,
+                    (bounds.minY + bounds.maxY) / 2,
+                    0,
+                  )
+                  graph.zoom(1.5, 0)
+                }
+                if (containerRef.current) containerRef.current.dataset.graphEngine = 'stopped'
+                return
+              }
               const fitK =
                 bounds !== null && size.width > 0
                   ? fitZoomForBounds(bounds, size.width, size.height, 72)
