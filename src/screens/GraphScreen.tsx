@@ -1013,8 +1013,6 @@ function GraphShellOverview({
             boardDetailLabel={boardDetailLabel}
             onShowBoardDetail={showBoardDetail}
             onNewTask={openNewTaskForBoard}
-            onCanvasUserInteracted={handleCanvasUserInteracted}
-            reframePaused={reframePaused && route.loadMode !== 'compact'}
             accessHighlightId={accessHighlightId}
             onLoadModeChange={onLoadModeChange}
             onBatchSizeChange={onBatchSizeChange}
