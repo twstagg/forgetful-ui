@@ -28,6 +28,55 @@ import type { useFocusedGraph } from './data'
 import type { GraphLayoutState } from './state'
 import { formatGraphCount, graphRouteHref, OPTIONAL_GRAPH_TYPES } from './state'
 
+/** True when an element's content is wider than its box (visually truncated). */
+export function titleIsTruncated(el: { scrollWidth: number; clientWidth: number }): boolean {
+  return el.scrollWidth > el.clientWidth + 1
+}
+
+/**
+ * The board title. It carries no fixed width cap: it takes its full
+ * text width and only truncates (ellipsis) when the flex row around
+ * it has run out of room — i.e. only when another control would
+ * actually overlap it. While truncated it exposes the full text as
+ * its tooltip (`title` attribute); untruncated it has no tooltip.
+ */
+export function BoardTitle({ text, heading = false }: { text: string; heading?: boolean }) {
+  const ref = useRef<HTMLElement | null>(null)
+  const [truncated, setTruncated] = useState(false)
+  const measure = () => {
+    const el = ref.current
+    setTruncated(el !== null && titleIsTruncated(el))
+  }
+  // biome-ignore lint/correctness/useExhaustiveDependencies: re-measure when the text itself changes
+  useLayoutEffect(measure, [text])
+  // biome-ignore lint/correctness/useExhaustiveDependencies: re-subscribe when the text itself changes
+  useEffect(() => {
+    measure()
+    window.addEventListener('resize', measure)
+    const el = ref.current
+    let observer: ResizeObserver | null = null
+    if (el && typeof ResizeObserver === 'function') {
+      observer = new ResizeObserver(measure)
+      observer.observe(el)
+    }
+    return () => {
+      window.removeEventListener('resize', measure)
+      observer?.disconnect()
+    }
+  }, [text])
+  const className = 'min-w-0 truncate text-[13px] font-semibold whitespace-nowrap text-ink'
+  const title = truncated ? text : undefined
+  return heading ? (
+    <h2 ref={ref as React.RefObject<HTMLHeadingElement>} className={className} title={title}>
+      {text}
+    </h2>
+  ) : (
+    <span ref={ref as React.RefObject<HTMLSpanElement>} className={className} title={title}>
+      {text}
+    </span>
+  )
+}
+
 export function GraphControlCluster({
   mode,
   budget,
@@ -624,13 +673,9 @@ export function BoardTopControls({
     >
       <div ref={leftGroupRef} className="flex min-w-0 flex-nowrap items-center gap-x-3">
         {isFocused && focus !== null ? (
-          <h2 className="min-w-0 max-w-[7rem] truncate text-[13px] font-semibold whitespace-nowrap text-ink min-[640px]:max-w-[9rem] min-[768px]:max-w-56">
-            Graph around {nodeFocusLabel(focus.type, focus.id)}
-          </h2>
+          <BoardTitle heading text={`Graph around ${nodeFocusLabel(focus.type, focus.id)}`} />
         ) : (
-          <span className="min-w-0 max-w-[7rem] truncate text-[13px] font-semibold whitespace-nowrap text-ink min-[640px]:max-w-[9rem] min-[768px]:max-w-56">
-            Graph overview
-          </span>
+          <BoardTitle text="Graph overview" />
         )}
         {!compact && (
           <GraphControlCluster
@@ -640,7 +685,7 @@ export function BoardTopControls({
             crossPageEdges={route.crossPageEdges}
             onBudgetChange={onBudgetChange}
             onCrossPageEdgesChange={onCrossPageEdgesChange}
-            rootClassName="pointer-events-auto flex min-w-0 flex-nowrap items-center gap-x-3"
+            rootClassName="pointer-events-auto flex flex-none flex-nowrap items-center gap-x-3"
             nodeTotal={nodeTotal}
             edgeCount={edgeCount}
             afterBudget={depthInline ? depthNav : undefined}
@@ -900,6 +945,7 @@ export function BoardBottomControls({
   onToggleStreamPanel,
   inViewOpen,
   onToggleInView,
+  eclipsed = false,
 }: {
   layout: GraphLayoutState
   setLayout: React.Dispatch<React.SetStateAction<GraphLayoutState>>
@@ -913,6 +959,10 @@ export function BoardBottomControls({
   onToggleStreamPanel: () => void
   inViewOpen?: boolean
   onToggleInView?: () => void
+  // Task board eclipsing the canvas: the panel toggle buttons hide
+  // with the rest of the canvas furniture; the Connected control
+  // stays (it is the live-stream state, not canvas chrome).
+  eclipsed?: boolean
 }) {
   return (
     <div
@@ -924,36 +974,40 @@ export function BoardBottomControls({
         streamStatus={streamStatus}
         streamPaused={streamPaused}
       />
-      <button
-        id="toggle-stream-panel"
-        type="button"
-        aria-pressed={streamOpen}
-        aria-label="Toggle activity stream panel"
-        className="inline-flex items-center gap-1.5 rounded-full bg-surface-raised px-2.5 py-1 text-[11px] font-medium text-ink-soft shadow-sm hover:text-ink focus-visible:outline-2 focus-visible:outline-teal-300"
-        onClick={onToggleStreamPanel}
-      >
-        <TimelineIcon className="h-3.5 w-3.5" />
-        Activity stream
-      </button>
-      <button
-        id="toggle-inview-panel"
-        type="button"
-        aria-pressed={layout.inViewOpen}
-        aria-label="Toggle in this view panel"
-        className="inline-flex items-center gap-1.5 rounded-full bg-surface-raised px-2.5 py-1 text-[11px] font-medium text-ink-soft shadow-sm hover:text-ink focus-visible:outline-2 focus-visible:outline-teal-300"
-        onClick={
-          onToggleInView ??
-          (() =>
-            setLayout((current) => ({
-              ...current,
-              inViewOpen: !current.inViewOpen,
-              ...(sheetLayout && !current.inViewOpen ? { leftOpen: false } : {}),
-            })))
-        }
-      >
-        <ListIcon className="h-3.5 w-3.5" />
-        In this view
-      </button>
+      {!eclipsed && (
+        <button
+          id="toggle-stream-panel"
+          type="button"
+          aria-pressed={streamOpen}
+          aria-label="Toggle activity stream panel"
+          className="inline-flex items-center gap-1.5 rounded-full bg-surface-raised px-2.5 py-1 text-[11px] font-medium text-ink-soft shadow-sm hover:text-ink focus-visible:outline-2 focus-visible:outline-teal-300"
+          onClick={onToggleStreamPanel}
+        >
+          <TimelineIcon className="h-3.5 w-3.5" />
+          Activity stream
+        </button>
+      )}
+      {!eclipsed && (
+        <button
+          id="toggle-inview-panel"
+          type="button"
+          aria-pressed={layout.inViewOpen}
+          aria-label="Toggle in this view panel"
+          className="inline-flex items-center gap-1.5 rounded-full bg-surface-raised px-2.5 py-1 text-[11px] font-medium text-ink-soft shadow-sm hover:text-ink focus-visible:outline-2 focus-visible:outline-teal-300"
+          onClick={
+            onToggleInView ??
+            (() =>
+              setLayout((current) => ({
+                ...current,
+                inViewOpen: !current.inViewOpen,
+                ...(sheetLayout && !current.inViewOpen ? { leftOpen: false } : {}),
+              })))
+          }
+        >
+          <ListIcon className="h-3.5 w-3.5" />
+          In this view
+        </button>
+      )}
     </div>
   )
 }

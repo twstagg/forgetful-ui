@@ -16,6 +16,7 @@ import {
   planDependencyGraphDimensions,
 } from '../../src/lib/planDependencyGraph'
 import { navigate, parseRoute, plansHref } from '../../src/router'
+import { PlanBoardSection } from '../../src/screens/plans/board'
 import { installFetchStub, jsonResponse } from '../helpers/fetchStub'
 import { project } from '../helpers/synthetic'
 
@@ -717,5 +718,134 @@ describe('a task can always reach its plan (B4 item one)', () => {
       }),
     ).toBeInTheDocument()
     expect(stageEl()?.querySelector('[data-plan-deps-graph]')).not.toBeNull()
+  })
+
+  it('eclipse mode hides the graph top controls and bottom-left canvas messages but keeps Connected', async () => {
+    Object.defineProperty(window, 'innerWidth', { value: 1440, configurable: true })
+    window.history.replaceState(null, '', '/#/graph?browser=plans&types=memory,project,plan,task')
+    installGraphPlanningStub()
+    const user = userEvent.setup()
+    render(<App />)
+    await user.click(await screen.findByRole('link', { name: /Dependency plan/ }))
+    await user.click(await screen.findByRole('button', { name: 'Open task board' }))
+    expect(stageEl()).not.toBeNull()
+    expect(screen.getByLabelText('Node budget')).not.toBeVisible()
+    expect(screen.getByRole('button', { name: 'Reset layout', hidden: true })).not.toBeVisible()
+    expect(screen.queryByText('Select a node to inspect its record.')).not.toBeInTheDocument()
+    expect(screen.getByText('Connected')).toBeInTheDocument()
+  })
+
+  it('stacked-under mode keeps the graph and top controls visible below/above the board', async () => {
+    Object.defineProperty(window, 'innerWidth', { value: 1440, configurable: true })
+    window.history.replaceState(null, '', '/#/graph?browser=plans&types=memory,project,plan,task')
+    installGraphPlanningStub()
+    const user = userEvent.setup()
+    render(<App />)
+    await user.click(await screen.findByRole('link', { name: /Dependency plan/ }))
+    await user.click(await screen.findByRole('button', { name: 'Open task board' }))
+    expect(stageEl()?.getAttribute('data-board-mode')).toBe('eclipse')
+    await user.click(screen.getByRole('link', { name: 'Stacked under graph' }))
+    expect(window.location.hash).toContain('boardMode=stacked')
+    expect(stageEl()?.getAttribute('data-board-mode')).toBe('stacked')
+    expect(document.querySelector('div[class*="invisible"]')).toBeNull()
+    expect(screen.getByLabelText('Node budget')).toBeInTheDocument()
+    expect(stageEl()?.querySelector('[data-plan-board]')).not.toBeNull()
+  })
+
+  it('closing the board with a task detail open closes it in one click', async () => {
+    Object.defineProperty(window, 'innerWidth', { value: 1440, configurable: true })
+    window.history.replaceState(null, '', '/#/graph?browser=plans&types=memory,project,plan,task')
+    installGraphPlanningStub()
+    const user = userEvent.setup()
+    render(<App />)
+    await user.click(await screen.findByRole('link', { name: /Dependency plan/ }))
+    await user.click(await screen.findByRole('button', { name: 'Open task board' }))
+    await user.click(await screen.findByRole('button', { name: /Mid task/ }))
+    await user.click(screen.getByRole('button', { name: 'Close task board' }))
+    expect(stageEl()).toBeNull()
+    expect(await screen.findByRole('heading', { name: 'Dependency plan' })).toBeInTheDocument()
+  })
+
+  it('an open board refetches plan and tasks when live activity bumps its refresh key', async () => {
+    let taskTitle = 'Mid task'
+    let planFetches = 0
+    let taskFetches = 0
+    installFetchStub([
+      { match: '/health', handler: () => jsonResponse({ status: 'healthy' }) },
+      {
+        match: '/api/v1/auth/info',
+        handler: () => jsonResponse({ authEnabled: false, authMode: 'disabled' }),
+      },
+      {
+        match: '/.well-known',
+        handler: () =>
+          jsonResponse({
+            schema_version: 1,
+            capabilities: { planning: true, skills: false, files: false, activity_stream: false },
+          }),
+      },
+      {
+        match: '/api/v1/plans/55',
+        handler: () => {
+          planFetches += 1
+          return jsonResponse({
+            id: 55,
+            title: 'Dependency plan',
+            project_id: 7,
+            goal: 'Plan goal',
+            status: 'active',
+            task_count: 1,
+          })
+        },
+      },
+      {
+        match: '/api/v1/tasks',
+        handler: () => {
+          taskFetches += 1
+          return jsonResponse({
+            tasks: [{ id: 66, plan_id: 55, title: taskTitle, state: 'doing', dependency_ids: [] }],
+            total: 1,
+            limit: 100,
+            offset: 0,
+          })
+        },
+      },
+    ])
+    const route = {
+      kind: 'plans' as const,
+      page: 1,
+      planId: 55,
+      taskId: null,
+      projectId: null,
+      status: null,
+      view: 'board' as const,
+    }
+    const { rerender } = render(
+      <PlanBoardSection
+        route={route}
+        planId={55}
+        canRead={true}
+        liveRefreshKey={0}
+        onSelectTask={() => undefined}
+      />,
+    )
+    expect(await screen.findByRole('button', { name: /Mid task/ })).toBeInTheDocument()
+    const plansBefore = planFetches
+    const tasksBefore = taskFetches
+    taskTitle = 'Mid task renamed by live activity'
+    rerender(
+      <PlanBoardSection
+        route={route}
+        planId={55}
+        canRead={true}
+        liveRefreshKey={1}
+        onSelectTask={() => undefined}
+      />,
+    )
+    expect(
+      await screen.findByRole('button', { name: /renamed by live activity/ }),
+    ).toBeInTheDocument()
+    expect(planFetches).toBeGreaterThan(plansBefore)
+    expect(taskFetches).toBeGreaterThan(tasksBefore)
   })
 })

@@ -190,12 +190,26 @@ function GraphShellOverview({
     // them back on never replays a backlog into the graph.
     if (!liveUpdates) return
     void mergeRef.current?.applyActivityBatch(fresh)
-    // An open task board follows its plan's task and plan activity
-    // the same way the graph does.
-    if (fresh.some((frame) => frame.entity_type === 'task' || frame.entity_type === 'plan')) {
-      setBoardLiveSeq((value) => value + 1)
-    }
-  }, [stream.events, liveUpdates])
+    // An open task board follows its plan's task, plan and
+    // dependency activity the same way the graph does — scoped to
+    // the board's own plan when the frame names one.
+    const boardRelevant = fresh.some((frame) => {
+      if (frame.entity_type === 'plan') {
+        return boardPlanId === null || frame.entity_id === boardPlanId
+      }
+      if (frame.entity_type === 'task') {
+        const framePlanId = frame.snapshot?.plan_id
+        return (
+          boardPlanId === null ||
+          framePlanId === undefined ||
+          framePlanId === null ||
+          framePlanId === boardPlanId
+        )
+      }
+      return frame.entity_type === 'task_dependency' || frame.entity_type === 'criterion'
+    })
+    if (boardRelevant) setBoardLiveSeq((value) => value + 1)
+  }, [stream.events, liveUpdates, boardPlanId])
   useEffect(() => {
     if (stream.paused || stream.version === 0) return
     if (refreshTimerRef.current !== null) clearTimeout(refreshTimerRef.current)
@@ -502,16 +516,28 @@ function GraphShellOverview({
   )
   backToPlanRef.current = handleBackToPlan
 
-  // Leaving stage only un-enlarges the board: if a task was selected
-  // while staged, selection returns to the plan so its detail is the
-  // surface left open, exactly as it was before entering stage.
+  // Closing the board is one atomic navigation: the board closes
+  // and the plan detail is the surface left open, in a single push.
+  // The old two-step version (back-to-plan, then close) could
+  // resurrect the board when the plan node was not in the merged
+  // graph: its async selectRecord later pushed an address built
+  // from a stale route that still carried board=, so one click
+  // opened the plan detail under a still-open board.
   const closeBoard = useCallback(() => {
-    if (effectiveNodeRef.current?.type === 'task' && boardPlanId !== null) {
-      handleBackToPlan(boardPlanId)
+    if (boardPlanId !== null) {
+      const planNodeId = `plan_${boardPlanId}`
+      if (merge.mergedNodes.some((node) => node.id === planNodeId)) selectNode(planNodeId)
     }
-    pushNavigate(graphRouteHref(route, { boardPlanId: null }))
+    pushNavigate(
+      graphRouteHref(route, {
+        boardPlanId: null,
+        browser: 'plans',
+        browserId: boardPlanId,
+        planAnchorId: null,
+      }),
+    )
     queueMicrotask(() => document.querySelector<HTMLElement>('[data-open-board]')?.focus())
-  }, [handleBackToPlan, boardPlanId, route])
+  }, [boardPlanId, merge.mergedNodes, route, selectNode])
   closeBoardRef.current = closeBoard
 
   // Canvas and in-view list selection write the url too: opening a
@@ -851,6 +877,7 @@ function GraphShellOverview({
             sheetCovering={isMobile && (leftSurfaceVisible || effectiveStreamOpen || showInView)}
             onToggleInView={toggleInViewPanel}
             boardPlanId={boardPlanId}
+            boardMode={route.boardMode}
             boardLiveSeq={boardLiveSeq}
             focusDetailLabel={focusDetailLabel}
             onShowFocusDetail={handleShowFocusDetail}

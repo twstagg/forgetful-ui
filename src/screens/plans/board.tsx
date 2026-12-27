@@ -61,7 +61,12 @@ export function PlanBoardSection({
   const tasksRetryRef = useRef(tasks.retry)
   tasksRetryRef.current = tasks.retry
   useEffect(() => {
-    if (liveRefreshKey > 0) tasksRetryRef.current()
+    if (liveRefreshKey > 0) {
+      // Plan changes (title/status/counts) and task changes both
+      // update the open board; each refetches only its own summary.
+      planRetryRef.current()
+      tasksRetryRef.current()
+    }
   }, [liveRefreshKey])
   const planRetryRef = useRef(plan.retry)
   planRetryRef.current = plan.retry
