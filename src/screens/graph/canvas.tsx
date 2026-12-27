@@ -658,8 +658,6 @@ export function GraphBoardSection({
   boardDetailLabel,
   onShowBoardDetail,
   onNewTask,
-  onCanvasUserInteracted,
-  reframePaused,
   accessHighlightId = null,
   onLoadModeChange,
   onBatchSizeChange,
@@ -715,8 +713,6 @@ export function GraphBoardSection({
   boardDetailLabel?: string | null
   onShowBoardDetail?: () => void
   onNewTask?: () => void
-  onCanvasUserInteracted?: () => void
-  reframePaused?: boolean
   accessHighlightId?: string | null
   onLoadModeChange?: (mode: GraphLoadMode) => void
   onBatchSizeChange?: (batchSize: number) => void
