@@ -1932,7 +1932,7 @@ describe('live updates switch, focus detail affordance and panel chrome', () => 
     expect(window.location.hash).not.toContain('inview=')
   })
 
-  it('refetches an open task board when task activity lands', async () => {
+  it('patches an open task board from task activity without refetching', async () => {
     const eventSource = installEventSourceMock()
     window.history.replaceState(
       null,
@@ -1956,13 +1956,16 @@ describe('live updates switch, focus detail affordance and panel chrome', () => 
           entity_type: 'task',
           entity_id: 66,
           action: 'updated',
-          snapshot: { title: 'Board task' },
+          snapshot: { id: 66, plan_id: 55, title: 'Board task', state: 'done' },
           created_at: '2026-01-03T00:00:00Z',
         }),
       )
     })
-    await new Promise((resolve) => setTimeout(resolve, 1900))
-    expect(taskRequests()).toBeGreaterThan(before)
+    // The board patches from the payload itself: the card appears
+    // with no manual reload and no further /tasks requests.
+    const stage = document.querySelector('[data-plan-stage]') as HTMLElement
+    expect(await within(stage).findByRole('button', { name: /Board task/ })).toBeInTheDocument()
+    expect(taskRequests()).toBe(before)
   })
 
   it('opens no socket and refetches nothing while live updates are off', async () => {
