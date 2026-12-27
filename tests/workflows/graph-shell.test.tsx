@@ -55,6 +55,10 @@ describe('board title truncation', () => {
     )
     // The bubble is the hover reveal (group-hover), not a native title.
     expect(screen.getByRole('tooltip').className).toContain('group-hover:block')
+    // The hover group must participate in pointer events: the board
+    // top-bar root is pointer-events-none, so without this the
+    // group-hover bubble can never appear.
+    expect(el.parentElement?.className).toContain('pointer-events-auto')
     expect(el.getAttribute('title')).toBeNull()
   })
 })
@@ -736,6 +740,9 @@ describe('timeline overlay', () => {
     // Wide enough that the placeholder is not clipped where the
     // column allows, and hover reveals the full text regardless.
     expect(search.className).toContain('min-w-[13rem]')
+    // .field caps inputs at max-width:200px; the search input opts
+    // out so the full placeholder can show where the column allows.
+    expect(search.className).toContain('max-w-none')
     expect(search).toHaveAttribute('title', 'Search title, content, context')
   })
 

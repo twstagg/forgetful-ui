@@ -66,7 +66,9 @@ export function HoverTooltipText({ text, className = '' }: { text: string; class
     }
   }, [text])
   return (
-    <span className={`group relative inline-block min-w-0 max-w-full ${className}`}>
+    <span
+      className={`group relative inline-block min-w-0 max-w-full pointer-events-auto ${className}`}
+    >
       <span ref={ref} className="block truncate">
         {text}
       </span>

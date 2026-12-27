@@ -256,7 +256,7 @@ export function BrowserControlsBar({
         onChange={(event) => search.onChange(event.target.value)}
         placeholder={search.placeholder}
         title={search.placeholder}
-        className="field min-w-[13rem] flex-1 pl-8 pr-8"
+        className="field min-w-[13rem] max-w-none flex-1 pl-8 pr-8"
       />
       {search.value !== '' && (
         <button
