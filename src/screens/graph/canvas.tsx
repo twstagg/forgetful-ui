@@ -641,6 +641,7 @@ export function GraphBoardSection({
   selectNode,
   onSkippedEdges,
   layout,
+  setLayout,
   connection,
   onToggleStream,
   onToggleStreamPanel,
@@ -653,7 +654,6 @@ export function GraphBoardSection({
   boardFrames,
   boardDetailLabel,
   onShowBoardDetail,
-  boardLiveSeq,
   accessHighlightId = null,
   onLoadModeChange,
   onBatchSizeChange,
@@ -695,6 +695,7 @@ export function GraphBoardSection({
   selectNode: (id: string) => void
   onSkippedEdges: (count: number) => void
   layout: GraphLayoutState
+  setLayout: React.Dispatch<React.SetStateAction<GraphLayoutState>>
   connection: ConnectionState
   onToggleStream: () => void
   onToggleStreamPanel: () => void
@@ -707,7 +708,6 @@ export function GraphBoardSection({
   boardFrames?: readonly ActivityStreamFrame[]
   boardDetailLabel?: string | null
   onShowBoardDetail?: () => void
-  boardLiveSeq?: number
   accessHighlightId?: string | null
   onLoadModeChange?: (mode: GraphLoadMode) => void
   onBatchSizeChange?: (batchSize: number) => void
