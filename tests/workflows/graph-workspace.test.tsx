@@ -180,17 +180,21 @@ describe('graph control cluster in the overview', () => {
     // No budget parameter: the previous load-all paging is the default,
     // not an explicit Unlimited choice, and the loud unlimited warning
     // stays off until Unlimited is pressed.
-    expect(screen.getByRole('button', { name: 'Unlimited' })).toHaveAttribute(
-      'aria-pressed',
-      'false',
-    )
+    // No Apply/Unlimited buttons sit beside the Budget control;
+    // the placeholder names the empty (load-all) state instead.
+    expect(screen.queryByRole('button', { name: 'Unlimited' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Apply' })).toBeNull()
+    expect((screen.getByLabelText('Node budget') as HTMLInputElement).placeholder).toBe('Unlimited')
     expect(screen.getByLabelText('Node budget')).toHaveValue('')
     expect(screen.queryByText(/Unlimited requested/)).not.toBeInTheDocument()
     expect(screen.getByRole('checkbox', { name: 'Cross-page links' })).toBeChecked()
 
     const requests = graphRequests(stub, '/api/v1/graph')
-    expect(requests).toHaveLength(1)
-    expect(requests[0]?.url.searchParams.get('cross_page_edges')).toBe('true')
+    // One compact probe (this stub answers paginated, so the loader
+    // falls back), then the single paginated first page.
+    expect(requests).toHaveLength(2)
+    expect(requests[0]?.url.searchParams.get('projection')).toBe('compact')
+    expect(requests[1]?.url.searchParams.get('cross_page_edges')).toBe('true')
   })
 
   it('stops overview paging at a finite budget instead of loading every page', async () => {
@@ -217,14 +221,10 @@ describe('graph control cluster in the overview', () => {
       },
     ])
     render(<App />)
-    await waitFor(() =>
-      expect(screen.getByLabelText('Node budget').closest('form')?.textContent).toContain(
-        '100 nodes',
-      ),
-    )
+    await waitFor(() => expect(screen.getByText(/100 nodes/)).toBeInTheDocument())
     expect(screen.getByLabelText('Node budget')).toHaveValue('100')
     // The second page exists on the stub but the budget stopped the loader.
-    expect(graphRequests(stub, '/api/v1/graph')).toHaveLength(1)
+    expect(graphRequests(stub, '/api/v1/graph')).toHaveLength(2) // compact probe + first page, then the budget stops paging
   })
 
   it('records budget and cross-page choices in the URL', async () => {
@@ -250,10 +250,13 @@ describe('graph control cluster in the overview', () => {
     expect(await screen.findByText(/1 nodes/)).toBeInTheDocument()
 
     const budgetInput = screen.getByLabelText('Node budget')
-    await user.type(budgetInput, '250')
-    await user.click(screen.getByRole('button', { name: 'Apply' }))
+    await user.type(budgetInput, '250{enter}')
     await waitFor(() => expect(window.location.hash).toContain('budget=250'))
 
+    // Cross-page keeping its meaning needs a paged load mode; the
+    // compact projection always includes cross-page edges.
+    await user.selectOptions(screen.getByLabelText('Load mode'), 'sequential')
+    await waitFor(() => expect(window.location.hash).toContain('load=sequential'))
     await user.click(screen.getByRole('checkbox', { name: 'Cross-page links' }))
     await waitFor(() => expect(window.location.hash).toContain('cross=0'))
     await waitFor(() => {
@@ -312,7 +315,9 @@ describe('graph control cluster in a focused neighbourhood', () => {
     ).toBe('250')
 
     const user = userEvent.setup()
-    await user.click(screen.getByRole('button', { name: 'Unlimited' }))
+    const budgetInput = screen.getByLabelText('Node budget')
+    await user.clear(budgetInput)
+    await user.type(budgetInput, 'all{enter}')
     await waitFor(() => expect(window.location.hash).toContain('budget=all'))
     await waitFor(() => {
       expect(
@@ -405,9 +410,10 @@ describe('graph completeness line', () => {
     await waitFor(() =>
       expect(screen.getByLabelText('Memory').closest('label')?.textContent).toContain('· 1'),
     )
+    // Meta totals (not the one shown node) ride on the option at this layer.
     await waitFor(() =>
       expect(screen.getByLabelText('Include Entity').closest('label')?.textContent).toContain(
-        '· 1',
+        '· 57',
       ),
     )
     expect(
@@ -477,18 +483,14 @@ describe('graph completeness line', () => {
       },
     ])
     render(<App />)
-    await waitFor(() =>
-      expect(screen.getByLabelText('Node budget').closest('form')?.textContent).toContain(
-        '100 nodes',
-      ),
-    )
+    await waitFor(() => expect(screen.getByText(/100 nodes/)).toBeInTheDocument())
     expect(screen.getByText(/paging stopped at the 100 node budget/)).toBeInTheDocument()
     const raise = screen.getByRole('link', { name: 'Raise node budget to 250' })
     expect(raise.getAttribute('href')).toContain('budget=250')
   })
 
   it('notes that cross-page links are off in the completeness line', async () => {
-    window.history.replaceState(null, '', '/#/graph?types=memory&cross=0')
+    window.history.replaceState(null, '', '/#/graph?load=sequential&cross=0')
     installFetchStub([
       ...commonRoutes(),
       {
@@ -638,8 +640,7 @@ describe('typed node budget', () => {
     expect(window.location.hash).toContain('budget=999999')
 
     await user.clear(input)
-    await user.type(input, '300')
-    await user.click(screen.getByRole('button', { name: 'Apply' }))
+    await user.type(input, '300{enter}')
     await waitFor(() => expect(window.location.hash).toContain('budget=300'))
     await waitFor(() => expect(screen.queryByText(/is out of range/)).not.toBeInTheDocument())
     expect(graphRequests(stub, '/api/v1/graph').length).toBeGreaterThan(0)

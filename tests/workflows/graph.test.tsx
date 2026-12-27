@@ -585,7 +585,9 @@ describe('Graph overview route', () => {
     const graphRequests = fetchStub.requests.filter(
       (request) => request.url.pathname === '/api/v1/graph',
     )
+    // Compact probe (limit=1) first, then the paginated walk on this stub.
     expect(graphRequests.map((request) => request.url.searchParams.get('offset'))).toEqual([
+      '0',
       '0',
       '1',
     ])
@@ -664,7 +666,7 @@ describe('Graph overview route', () => {
   })
 
   it('sends cross_page_edges=false and says links are page-scoped when the shared link turned them off', async () => {
-    window.history.replaceState(null, '', '/#/graph?types=memory&cross=0')
+    window.history.replaceState(null, '', '/#/graph?types=memory&load=sequential&cross=0')
     const fetchStub = installFetchStub([
       { match: '/health', handler: () => jsonResponse({ status: 'healthy' }) },
       {
@@ -725,7 +727,7 @@ describe('Graph overview route', () => {
   })
 
   it('turning Cross-page links off writes cross=0 to the URL and stops requesting them', async () => {
-    window.history.replaceState(null, '', '/#/graph?types=memory')
+    window.history.replaceState(null, '', '/#/graph?types=memory&load=sequential')
     const fetchStub = installFetchStub([
       { match: '/health', handler: () => jsonResponse({ status: 'healthy' }) },
       {
