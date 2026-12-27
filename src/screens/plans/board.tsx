@@ -23,6 +23,7 @@ export function PlanBoardSection({
   onRecordCreated,
   onSelectTask,
   liveFrames,
+  onNewTask,
 }: {
   route: PlansRoute
   planId: number
@@ -34,6 +35,7 @@ export function PlanBoardSection({
   // stream: the board patches its summaries from the payloads
   // themselves — no polling, no refetch on task frames.
   liveFrames?: readonly ActivityStreamFrame[]
+  onNewTask?: () => void
 }) {
   const writeMode = useWriteMode(writesAdvertised)
   const plan = useApiData(`plan-${planId}-0`, (signal) => getPlan(planId, signal), canRead)
@@ -198,6 +200,11 @@ export function PlanBoardSection({
         </p>
         <div className="flex items-center gap-2">
           {taskData && <span className="text-[10px] text-muted">{patchedTotal} total</span>}
+          {writeMode && onNewTask && (
+            <button type="button" className="btn-secondary" onClick={onNewTask}>
+              New task
+            </button>
+          )}
           <button
             type="button"
             onClick={() => tasks.retry()}

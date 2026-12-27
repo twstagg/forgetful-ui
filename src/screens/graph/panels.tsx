@@ -548,7 +548,6 @@ export function BrowserPanel({
             retryCapabilities={retryCapabilities}
             writesAdvertised={writesAdvertised}
             onRecordCreated={onRecordCreated}
-            newTaskPlanId={route.boardPlanId ?? null}
           />
         )
     }

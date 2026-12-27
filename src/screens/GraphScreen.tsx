@@ -324,7 +324,7 @@ function GraphShellOverview({
     if (sel === null) return
     if (sel.type === 'task') return
     if (sel.type === 'plan' && parseGraphNodeId(sel.id)?.id === boardPlanId) return
-    replaceNavigate(graphRouteHref(route, { boardPlanId: null }))
+    replaceNavigate(graphRouteHref(route, { boardPlanId: null, boardMode: 'eclipse' }))
   }, [boardPlanId, effectiveNode, focusFallbackNode, route])
   const urlFallbackNode = useMemo(() => {
     if (effectiveNode !== null || focusFallbackNode !== null || urlDetail.nodeId === null)
@@ -488,6 +488,7 @@ function GraphShellOverview({
     browserId: null,
     browserIdRaw: null,
     boardPlanId: null,
+    boardMode: 'eclipse',
   })
 
   const { onDockClickCapture, selectRecord, handleRecordCreated } = useBrowserSelect({
@@ -542,6 +543,7 @@ function GraphShellOverview({
     pushNavigate(
       graphRouteHref(route, {
         boardPlanId: null,
+        boardMode: 'eclipse',
         browser: 'plans',
         browserId: boardPlanId,
         browserIdRaw: boardPlanId !== null ? directBrowserIdRaw('plan', boardPlanId) : undefined,
@@ -599,6 +601,15 @@ function GraphShellOverview({
     boardPlanId !== null &&
     (effectiveNode?.type === 'plan' || (effectiveNode === null && focus?.type === 'plan'))
   const boardDetailLabel = boardPlanId !== null && !boardDetailOpen ? 'Show plan detail' : null
+  // New-task form state: which plan's detail currently hosts the
+  // create form (opened from the board's New task button).
+  const [newTaskOpenForPlan, setNewTaskOpenForPlan] = useState<number | null>(null)
+  const openNewTaskForBoard = useCallback(() => {
+    if (boardPlanId === null) return
+    setNewTaskOpenForPlan(boardPlanId)
+    // The form lives below the plan detail: open it if closed.
+    handleBackToPlan(boardPlanId)
+  }, [boardPlanId, handleBackToPlan])
   const showBoardDetail = useCallback(() => {
     if (boardPlanId !== null) handleBackToPlan(boardPlanId)
   }, [handleBackToPlan, boardPlanId])
@@ -845,6 +856,8 @@ function GraphShellOverview({
               )
             }}
             boardOpenPlanId={boardPlanId}
+            newTaskOpenForPlan={newTaskOpenForPlan}
+            onCloseNewTask={() => setNewTaskOpenForPlan(null)}
             detailTitle={detailTitle}
             entitySummaries={entitySummaries}
             onEntitySummaries={onListSummaries}
@@ -909,6 +922,7 @@ function GraphShellOverview({
             boardFrames={boardFrames}
             boardDetailLabel={boardDetailLabel}
             onShowBoardDetail={showBoardDetail}
+            onNewTask={openNewTaskForBoard}
             focusDetailLabel={focusDetailLabel}
             onShowFocusDetail={handleShowFocusDetail}
             writesAdvertised={writesAdvertised}

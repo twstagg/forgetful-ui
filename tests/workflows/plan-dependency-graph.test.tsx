@@ -988,7 +988,7 @@ describe('a task can always reach its plan (B4 item one)', () => {
     window.history.replaceState(
       null,
       '',
-      '/#/graph?node=plan_55&browser=plans&browserId=plan_55&types=memory,project,plan,task',
+      '/#/graph?node=plan_55&browser=plans&browserId=55&types=memory,project,plan,task',
     )
     installGraphPlanningStub()
     const user = userEvent.setup()
@@ -1014,22 +1014,52 @@ describe('a task can always reach its plan (B4 item one)', () => {
     expect(document.querySelector('#detail-surface')).not.toBeNull()
   })
 
-  it('new task is created from the browser overlay and appears on the board', async () => {
+  it('new task button lives on the board and its form opens below the plan detail', async () => {
     Object.defineProperty(window, 'innerWidth', { value: 1440, configurable: true })
     const { source } = await openBoardWithStream()
     void source
     const stage = stageEl() as HTMLElement
-    // The board itself no longer hosts creation...
-    expect(within(stage).queryByRole('button', { name: 'New task' })).not.toBeInTheDocument()
-    // ...close the plan detail so the plans browser shows, then use
-    // its New task affordance (styled like the other browsers').
     const user = userEvent.setup()
-    await user.click(screen.getByRole('button', { name: 'Back to plans browser' }))
-    await user.click(await screen.findByRole('button', { name: 'New task' }))
-    const form = await screen.findByRole('form', { name: 'New task' })
+    await user.click(within(stage).getByRole('button', { name: 'New task' }))
+    // Form appears below the plan detail in the left column, not in the board.
+    const detail = document.querySelector('#detail-surface') as HTMLElement
+    const form = await within(detail).findByRole('form', { name: 'New task' })
+    expect(within(stage).queryByRole('form', { name: 'New task' })).not.toBeInTheDocument()
     await user.type(within(form).getByLabelText(/Title/), 'Created task')
     await user.click(within(form).getByRole('button', { name: 'Create task' }))
     await within(stage).findByRole('button', { name: /Created task/ }, { timeout: 15_000 })
+  })
+
+  it('new task from the board opens the plan detail when it was closed', async () => {
+    Object.defineProperty(window, 'innerWidth', { value: 1440, configurable: true })
+    const { source } = await openBoardWithStream()
+    void source
+    const stage = stageEl() as HTMLElement
+    const user = userEvent.setup()
+    await user.click(screen.getByRole('button', { name: 'Back to plans browser' }))
+    expect(screen.queryByRole('button', { name: 'Show plan detail' })).toBeInTheDocument()
+    await user.click(within(stage).getByRole('button', { name: 'New task' }))
+    expect(
+      await screen.findByRole('heading', { name: 'Dependency plan' }, { timeout: 15_000 }),
+    ).toBeInTheDocument()
+    const detail = document.querySelector('#detail-surface') as HTMLElement
+    expect(await within(detail).findByRole('form', { name: 'New task' })).toBeInTheDocument()
+  })
+
+  it('closing a stacked board removes the boardMode parameter', async () => {
+    Object.defineProperty(window, 'innerWidth', { value: 1440, configurable: true })
+    window.history.replaceState(null, '', '/#/graph?browser=plans&types=memory,project,plan,task')
+    installGraphPlanningStub()
+    const user = userEvent.setup()
+    render(<App />)
+    await user.click(await screen.findByRole('link', { name: /Dependency plan/ }))
+    await user.click(await screen.findByRole('button', { name: 'Open task board' }))
+    await user.click(screen.getByRole('button', { name: 'Toggle board display mode' }))
+    expect(window.location.hash).toContain('boardMode=stacked')
+    await user.click(screen.getByRole('button', { name: 'Close task board' }))
+    expect(stageEl()).toBeNull()
+    expect(window.location.hash).not.toContain('boardMode=')
+    expect(window.location.hash).not.toContain('board=')
   })
 
   it('closing the board with a task detail open closes it in one click', async () => {

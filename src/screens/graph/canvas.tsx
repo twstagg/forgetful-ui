@@ -478,6 +478,7 @@ function TaskBoardSurface({
   onBoardSizeChange,
   boardDetailLabel,
   onShowBoardDetail,
+  onNewTask,
 }: {
   planId: number
   route: GraphRoute
@@ -494,6 +495,7 @@ function TaskBoardSurface({
   onBoardSizeChange?: (pct: number) => void
   boardDetailLabel?: string | null
   onShowBoardDetail?: () => void
+  onNewTask?: () => void
 }) {
   const stageRef = useRef<HTMLDivElement | null>(null)
   useEffect(() => {
@@ -603,6 +605,7 @@ function TaskBoardSurface({
         writesAdvertised={writesAdvertised}
         onSelectTask={onSelectTask}
         liveFrames={liveFrames}
+        onNewTask={onNewTask}
       />
     </div>
   )
@@ -642,6 +645,7 @@ export function GraphBoardSection({
   boardFrames,
   boardDetailLabel,
   onShowBoardDetail,
+  onNewTask,
   focusDetailLabel,
   onShowFocusDetail,
   onStageSelectTask,
@@ -693,6 +697,7 @@ export function GraphBoardSection({
   boardFrames?: readonly ActivityStreamFrame[]
   boardDetailLabel?: string | null
   onShowBoardDetail?: () => void
+  onNewTask?: () => void
   focusDetailLabel?: string | null
   onShowFocusDetail?: () => void
   onStageSelectTask?: (taskId: number) => void
@@ -919,6 +924,7 @@ export function GraphBoardSection({
           onBoardSizeChange={setBoardSizePct}
           boardDetailLabel={boardDetailLabel}
           onShowBoardDetail={onShowBoardDetail}
+          onNewTask={onNewTask}
           planId={boardPlanId}
           route={route}
           capabilities={capabilities}

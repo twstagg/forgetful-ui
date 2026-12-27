@@ -1534,12 +1534,89 @@ describe('ambiguous and missing addressed records', () => {
     await user.click(await screen.findByRole('button', { name: /Synthetic plan/ }))
     expect(await screen.findByRole('heading', { name: 'Synthetic plan' })).toBeInTheDocument()
     expect(screen.queryByText('Which record did you mean?')).not.toBeInTheDocument()
-    expect(window.location.hash).toContain('browserId=plan_55')
+    expect(window.location.hash).toContain('browserId=55')
+    expect(window.location.hash).not.toContain('browserId=plan_')
     // And the colliding task opens straight away too.
     await user.click(screen.getByRole('button', { name: /Synthetic task/ }))
     expect(await screen.findByRole('heading', { name: 'Synthetic task' })).toBeInTheDocument()
     expect(screen.queryByText('Which record did you mean?')).not.toBeInTheDocument()
-    expect(window.location.hash).toContain('browserId=task_55')
+    expect(window.location.hash).toContain('browserId=55')
+    expect(window.location.hash).toContain('planAnchor=55')
+    expect(window.location.hash).not.toContain('browserId=task_')
+  })
+
+  it('bare plans browserId with type context resolves straight to the plan, no prefix, no disambiguation', async () => {
+    window.history.replaceState(
+      null,
+      '',
+      '/#/graph?browser=plans&browserId=55&types=memory,project,plan,task',
+    )
+    installFetchStub([
+      {
+        match: '/api/v1/graph',
+        handler: () =>
+          jsonResponse({
+            nodes: [
+              {
+                id: 'plan_55',
+                type: 'plan',
+                label: 'Synthetic plan',
+                data: { id: 55, title: 'Synthetic plan', status: 'active', project_id: 3 },
+              },
+              {
+                id: 'task_55',
+                type: 'task',
+                label: 'Synthetic task',
+                data: { id: 55, plan_id: 55, title: 'Synthetic task', state: 'todo' },
+              },
+              { id: 'memory_1', type: 'memory', label: 'Memory 1', data: { id: 1, importance: 5 } },
+              {
+                id: 'project_3',
+                type: 'project',
+                label: 'Synthetic project 3',
+                data: { id: 3, name: 'Synthetic project 3', status: 'active' },
+              },
+            ],
+            edges: [
+              { id: 'e1', source: 'plan_55', target: 'task_55', type: 'plan_task' },
+              { id: 'e2', source: 'memory_1', target: 'project_3', type: 'memory_project' },
+            ],
+            meta: {
+              memory_count: 1,
+              total_memory_count: 1,
+              offset: 0,
+              limit: 100,
+              has_more: false,
+              entity_count: 0,
+              project_count: 1,
+              document_count: 0,
+              code_artifact_count: 0,
+              file_count: 0,
+              skill_count: 0,
+              plan_count: 1,
+              task_count: 1,
+              edge_count: 2,
+            },
+          }),
+      },
+      {
+        match: '/api/v1/tasks/55',
+        handler: () =>
+          jsonResponse({
+            id: 55,
+            plan_id: 55,
+            title: 'Synthetic task',
+            state: 'todo',
+            description: 'Synthetic task description.',
+            criteria: [],
+          }),
+      },
+      ...shellRoutes(false, false, true),
+    ])
+    render(<App />)
+    expect(await screen.findByRole('heading', { name: 'Synthetic plan' })).toBeInTheDocument()
+    expect(screen.queryByText('Which record did you mean?')).not.toBeInTheDocument()
+    expect(window.location.hash).not.toContain('browserId=plan_')
   })
 
   it('names a missing memory addressed by browser=memories&browserId', async () => {

@@ -259,15 +259,16 @@ const NODE_TYPE_PREFIXES: Record<string, GraphNodeType> = {
 
 /**
  * The browserId to write for a DIRECT selection (canvas click,
- * in-view row, browser row): the record's type is known there, so
- * plan/task selections write the typed form (`plan_55`) and resolve
- * straight to that record even when a plan and a task share the
- * numeric id. Every other type writes the plain numeric form, as
- * before. Bare numeric links (no type) keep the disambiguation
- * prompt — ambiguity is a property of the link, not of the click.
+ * in-view row, browser row): always the BARE numeric id. The
+ * `browser` parameter already carries the type context, so
+ * `browser=plans&browserId=136` addresses plan 136 directly — a
+ * `<type>_` prefix would be redundant and is never written.
+ * Disambiguation exists only for type-less bare ids (no browser
+ * context), which the probe resolves against every collection.
  */
 export function directBrowserIdRaw(type: GraphNodeType, id: number): string {
-  return type === 'plan' || type === 'task' ? `${type}_${id}` : String(id)
+  void type
+  return String(id)
 }
 
 /**
@@ -363,6 +364,18 @@ export function resolveUrlDetail(
     if (route.planAnchorId !== null && numeric !== route.planAnchorId) {
       return { nodeId: `task_${numeric}`, mismatch: null }
     }
+    // Exact id collision (plan and task share the numeric id): a
+    // task selection in this session carries its plan anchor and
+    // context, which together name the task; without them the
+    // plans type context addresses the plan (below).
+    if (
+      planContextTask !== null &&
+      planContextTask !== undefined &&
+      planContextTask.taskId === numeric &&
+      route.planAnchorId !== null
+    ) {
+      return { nodeId: `task_${numeric}`, mismatch: null }
+    }
     const hasPlan = mergedNodes.some((node) => node.id === `plan_${numeric}`)
     const hasTask = mergedNodes.some((node) => node.id === `task_${numeric}`)
     // Legacy anchor links addressed browserId=<plan> beside a task
@@ -371,25 +384,9 @@ export function resolveUrlDetail(
     if (focus?.type === 'task' && !(hasTask && !hasPlan)) {
       return { nodeId: `task_${focus.id}`, mismatch: null }
     }
-    if (hasPlan && hasTask) {
-      return {
-        nodeId: null,
-        mismatch: null,
-        candidates: [
-          {
-            type: 'plan',
-            id: numeric,
-            label: mergedNodes.find((n) => n.id === `plan_${numeric}`)?.label ?? `Plan #${numeric}`,
-          },
-          {
-            type: 'task',
-            id: numeric,
-            label: mergedNodes.find((n) => n.id === `task_${numeric}`)?.label ?? `Task #${numeric}`,
-          },
-        ],
-      }
-    }
-    if (hasTask) return { nodeId: `task_${numeric}`, mismatch: null }
+    // Type context present (browser=plans): the bare id is the
+    // plan. No prefix, no disambiguation — a task sharing this id
+    // in the view does not block the plan.
     return { nodeId: `plan_${numeric}`, mismatch: null }
   }
   if (expected !== null) return { nodeId: `${expected}_${numeric}`, mismatch: null }

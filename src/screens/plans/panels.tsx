@@ -5,6 +5,7 @@ import { DetailField } from '../../components/DetailField'
 import { EmptyPanel, ErrorPanel } from '../../components/Feedback'
 import { ExpandIcon } from '../../components/Icons'
 import { PlanDelete, PlanEditor } from '../../components/PlanWrite'
+import { TaskCreateForm } from '../../components/TaskWrite'
 import { useApiData } from '../../hooks/useApiData'
 import { type CapabilityState, featureState } from '../../hooks/useCapabilities'
 import { useWriteMode } from '../../hooks/useWriteMode'
@@ -28,6 +29,8 @@ export function PlanDetailPanel({
   focusHref,
   onOpenBoard,
   boardOpen,
+  newTaskOpen = false,
+  onCloseNewTask,
 }: {
   planId: number
   route: PlansRoute
@@ -40,6 +43,8 @@ export function PlanDetailPanel({
   focusHref?: string | null
   onOpenBoard?: (planId: number) => void
   boardOpen?: boolean
+  newTaskOpen?: boolean
+  onCloseNewTask?: () => void
 }) {
   const writeMode = useWriteMode(writesAdvertised)
   const planning = featureState(capabilities, 'planning')
@@ -265,6 +270,23 @@ export function PlanDetailPanel({
               <DetailField label="Updated">{formatDate(planRecord.updated_at)}</DetailField>
             </dl>
           </details>
+          {newTaskOpen && (
+            <div className="mt-3">
+              <TaskCreateForm
+                planId={planId}
+                onCreated={(result) => {
+                  onCloseNewTask?.()
+                  window.dispatchEvent(
+                    new CustomEvent('forgetful-ui:plan-tasks-refresh', {
+                      detail: { planId },
+                    }),
+                  )
+                  onRecordCreated?.('task', result.id, result.title)
+                }}
+                onWriteRefused={() => undefined}
+              />
+            </div>
+          )}
         </header>
       </div>
     </div>

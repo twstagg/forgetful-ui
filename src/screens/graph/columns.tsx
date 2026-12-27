@@ -129,6 +129,8 @@ export function LeftColumn({
   onBackToPlan,
   onOpenBoardPlan,
   boardOpenPlanId,
+  newTaskOpenForPlan,
+  onCloseNewTask,
   detailTitle,
   entitySummaries,
   sessionDetailActive,
@@ -165,6 +167,8 @@ export function LeftColumn({
   onBackToPlan: (planId: number, fromTaskId?: number) => void
   onOpenBoardPlan?: (planId: number) => void
   boardOpenPlanId?: number | null
+  newTaskOpenForPlan?: number | null
+  onCloseNewTask?: () => void
   detailTitle: string
   entitySummaries: Map<number, import('../../api/types').EntitySummary>
   sessionDetailActive: boolean
@@ -396,6 +400,8 @@ export function LeftColumn({
               onClose={onCloseDetail}
               onOpenBoard={onOpenBoardPlan}
               boardOpen={boardOpenPlanId === richPlanId}
+              newTaskOpen={newTaskOpenForPlan === richPlanId}
+              onCloseNewTask={onCloseNewTask}
               focusHref={
                 richPlanId !== null
                   ? focusHrefFor({ id: `plan_${richPlanId}`, type: 'plan', label: '', data: {} })
