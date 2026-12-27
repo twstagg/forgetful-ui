@@ -438,12 +438,7 @@ export function NodeDetailPanel({
 
   return (
     <div className="p-4">
-      <p className="text-[10px] font-medium uppercase tracking-[0.12em] text-muted-dark">
-        {nodeTypeLabel(nodeType)} detail
-      </p>
-      <h3 className="mt-1.5 break-words text-[15px] font-semibold leading-snug text-ink">
-        {heading}
-      </h3>
+      <h3 className="break-words text-[15px] font-semibold leading-snug text-ink">{heading}</h3>
       <dl className="mt-3">
         {fields.map((field) => {
           const rendered = <DetailValue field={field} value={detail[field]} />
@@ -469,7 +464,6 @@ export function NodeInspectorPanel({
   selectedNode,
   detailState,
   onRetryDetail,
-  resourceLink,
   selectedFocusHref,
   writesAdvertised,
   capabilities,
@@ -477,7 +471,6 @@ export function NodeInspectorPanel({
   selectedNode: GraphNodeRecord | null
   detailState: NodeDetailState
   onRetryDetail: () => void
-  resourceLink: ReturnType<typeof graphNodeHref>
   selectedFocusHref: string | null
   writesAdvertised: boolean
   capabilities?: CapabilityState
@@ -496,19 +489,6 @@ export function NodeInspectorPanel({
     (writeMode || (selectedNumericId !== null && lockedForId === selectedNumericId))
   return (
     <section className="on-dark min-h-0">
-      {selectedNode && (
-        <div className="flex justify-end px-4 pt-3">
-          <span
-            className="rounded px-1.5 py-0.5 text-[10px] font-medium"
-            style={{
-              color: 'var(--ink)',
-              backgroundColor: 'var(--surface-sunken)',
-            }}
-          >
-            {nodeTypeLabel(selectedNode.type)}
-          </span>
-        </div>
-      )}
       {selectedNode ? (
         <>
           <NodeDetailPanel
@@ -544,13 +524,6 @@ export function NodeInspectorPanel({
           {selectedNode.type === 'skill' && detailState.status === 'ready' && (
             <div className="border-t border-line p-3">
               <SkillExportButton skill={detailState.detail as unknown as SkillRecord} />
-            </div>
-          )}
-          {resourceLink && (
-            <div className="border-t border-line p-3">
-              <a href={resourceLink.href} className="btn-secondary">
-                {resourceLink.label}
-              </a>
             </div>
           )}
           {selectedFocusHref !== null && (

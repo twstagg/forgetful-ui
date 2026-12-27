@@ -419,27 +419,12 @@ export function LeftColumn({
                 onDeleted={onCloseDetail}
               />
               {(() => {
-                const link = graphNodeHref(
-                  effectiveNode ?? {
-                    id: `entity_${richEntityId}`,
-                    type: 'entity',
-                    label: '',
-                    data: {},
-                  },
-                )
                 const focusHref = effectiveNode ? focusHrefFor(effectiveNode) : null
-                return link || focusHref ? (
+                return focusHref ? (
                   <div className="flex flex-wrap gap-2 border-t border-line p-3">
-                    {link && (
-                      <a href={link.href} className="btn-secondary">
-                        {link.label}
-                      </a>
-                    )}
-                    {focusHref && (
-                      <a href={focusHref} className="btn-secondary">
-                        Focus neighbourhood
-                      </a>
-                    )}
+                    <a href={focusHref} className="btn-secondary">
+                      Focus neighbourhood
+                    </a>
                   </div>
                 ) : null
               })()}
@@ -449,7 +434,6 @@ export function LeftColumn({
               selectedNode={effectiveNode ?? focusFallbackNode}
               detailState={detail.state}
               onRetryDetail={refreshGraphData}
-              resourceLink={graphNodeHref(effectiveNode ?? focusFallbackNode!)}
               selectedFocusHref={focusHrefFor(effectiveNode ?? focusFallbackNode!)}
               writesAdvertised={writesAdvertised}
               capabilities={capabilities}
