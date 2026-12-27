@@ -154,7 +154,12 @@ function formatValidationError(error: unknown): string | null {
         continue
       }
       if (item !== null && typeof item === 'object') {
-        const loc = Array.isArray(item.loc) ? item.loc.map(String).join('.') : null
+        // FastAPI roots loc at the request body (['body', 'content']); the
+        // author edits fields, not bodies, so name the field itself.
+        const locParts = Array.isArray(item.loc) ? item.loc.map(String) : []
+        const fieldParts =
+          locParts.length > 1 && locParts[0] === 'body' ? locParts.slice(1) : locParts
+        const loc = fieldParts.length > 0 ? fieldParts.join('.') : null
         const msg = typeof item.msg === 'string' ? item.msg : null
         if (loc && msg) parts.push(`${loc}: ${msg}`)
         else if (msg) parts.push(msg)

@@ -1383,6 +1383,48 @@ describe('Write mode', () => {
     expect(alert).not.toHaveTextContent('Request failed with status 400')
   })
 
+  it('names the field without the body prefix for server validation locs', async () => {
+    // FastAPI locs arrive rooted at the request body: ['body', 'content'].
+    // The rendered failure should name the field the author edits, matching
+    // the server's own phrasing ('content: String should have at most ...').
+    installFetchStub(
+      routes([
+        {
+          match: '/api/v1/memories/101',
+          handler: (request) => {
+            if (request.method === 'GET') return jsonResponse(detail)
+            if (request.method === 'PUT') {
+              return jsonResponse(
+                {
+                  detail: [
+                    {
+                      loc: ['body', 'content'],
+                      msg: 'String should have at most 2000 characters',
+                      type: 'string_too_long',
+                    },
+                  ],
+                },
+                422,
+              )
+            }
+            return jsonResponse({ error: 'unexpected write in this test' }, 500)
+          },
+        },
+      ]),
+    )
+    window.history.replaceState(null, '', '/#/memories/101')
+    render(<App />)
+    await screen.findByRole('heading', { name: detail.title })
+
+    const user = userEvent.setup()
+    await user.click(screen.getByRole('button', { name: 'Edit memory' }))
+    await user.click(screen.getByRole('button', { name: 'Save changes' }))
+
+    const alert = await screen.findByRole('alert')
+    expect(alert).toHaveTextContent('content: String should have at most 2000 characters')
+    expect(alert).not.toHaveTextContent('body.content')
+  })
+
   it('lowers the write gate when the instance refuses a write, keeping the draft', async () => {
     installFetchStub(
       routes([
