@@ -35,7 +35,13 @@ beforeEach(() => {
 
 describe('graph search obsolete indicator', () => {
   it('marks obsolete memory hits with the same Obsolete indicator as the memory browser', async () => {
-    window.history.replaceState(null, '', '/#/graph?browser=search&q=acme&types=memory')
+    // q drives the rs32 panel; sq + graphObsolete=all drive the
+    // projection-layer panel (which filters obsolete hits by default).
+    window.history.replaceState(
+      null,
+      '',
+      '/#/graph?browser=search&q=acme&sq=acme&types=memory&graphObsolete=all',
+    )
     installFetchStub([
       ...connectionRoutes,
       {
