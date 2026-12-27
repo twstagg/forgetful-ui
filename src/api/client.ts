@@ -316,22 +316,6 @@ export function listMemories(
  */
 export const SEMANTIC_SEARCH_K = 10
 
-/**
- * The UI obsolete modes (`all` / `only` / null, as written in the
- * address) mapped to the values the server accepts (`active` /
- * `all` / `obsolete`). Only `only` differs: it travels as
- * `obsolete`. The default (null) stays absent from the request, so
- * older servers that predate the parameter keep answering the
- * historical default view byte-identically.
- */
-export function obsoleteWireValue(
-  mode: 'all' | 'only' | null | undefined,
-): 'all' | 'obsolete' | null {
-  if (mode === 'only') return 'obsolete'
-  if (mode === 'all') return 'all'
-  return null
-}
-
 export function searchMemoriesSemantic(
   query: string,
   signal?: AbortSignal,
