@@ -31,11 +31,11 @@ import {
   useUrlDetailSelection,
 } from './graph/shell'
 import {
-  MAX_NODES,
   GRAPH_LAYOUT_STORAGE_KEY,
   type GraphLayoutState,
   graphLayoutDefaults,
   graphRouteHref,
+  MAX_NODES,
   nextGraphBudget,
   readGraphLayout,
   serializeGraphLayout,
