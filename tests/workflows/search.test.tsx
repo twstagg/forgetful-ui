@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/react'
+import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it } from 'vitest'
 import App from '../../src/App'
@@ -59,11 +59,13 @@ describe('graph search obsolete indicator', () => {
       },
     ])
     render(<App />)
-    expect(await screen.findByRole('button', { name: /Acme obsolete hit/ })).toBeInTheDocument()
-    const obsoleteMarks = screen.getAllByText('Obsolete')
-    expect(obsoleteMarks).toHaveLength(1)
-    expect(obsoleteMarks[0]?.className).toContain('text-copper')
-    expect(screen.getByRole('button', { name: /Acme fresh hit/ })).toBeInTheDocument()
+    const obsoleteHit = await screen.findByRole('button', { name: /Acme obsolete hit/ })
+    // The indicator rides on the obsolete hit row itself, with the
+    // memory browser's copper styling, and not on the fresh hit.
+    expect(within(obsoleteHit).getByText('Obsolete').className).toContain('text-copper')
+    expect(
+      within(screen.getByRole('button', { name: /Acme fresh hit/ })).queryByText('Obsolete'),
+    ).not.toBeInTheDocument()
   })
 })
 
