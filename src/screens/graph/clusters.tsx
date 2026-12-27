@@ -41,13 +41,7 @@ export function titleIsTruncated(el: { scrollWidth: number; clientWidth: number 
  * is deliberately not used — it does not reliably produce a
  * visible tooltip. Untruncated, no bubble is rendered at all.
  */
-export function HoverTooltipText({
-  text,
-  className = '',
-}: {
-  text: string
-  className?: string
-}) {
+export function HoverTooltipText({ text, className = '' }: { text: string; className?: string }) {
   const ref = useRef<HTMLSpanElement | null>(null)
   const [truncated, setTruncated] = useState(false)
   const measure = () => {
@@ -97,7 +91,10 @@ export function HoverTooltipText({
  */
 export function BoardTitle({ text, heading = false }: { text: string; heading?: boolean }) {
   const inner = (
-    <HoverTooltipText text={text} className="text-[13px] font-semibold whitespace-nowrap text-ink" />
+    <HoverTooltipText
+      text={text}
+      className="text-[13px] font-semibold whitespace-nowrap text-ink"
+    />
   )
   return heading ? (
     <h2 className="flex min-w-0">{inner}</h2>

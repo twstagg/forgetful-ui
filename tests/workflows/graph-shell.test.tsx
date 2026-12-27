@@ -764,9 +764,9 @@ describe('timeline overlay', () => {
     installFetchStub(shellRoutes(false, false, true))
     render(<App />)
     await screen.findByRole('region', { name: 'Graph canvas' })
-    const zones = [
-      ...document.querySelectorAll('[data-topbar-zone]'),
-    ].map((el) => el.getAttribute('data-topbar-zone'))
+    const zones = [...document.querySelectorAll('[data-topbar-zone]')].map((el) =>
+      el.getAttribute('data-topbar-zone'),
+    )
     expect(zones).toEqual(['title', 'controls', 'tools'])
     const title = screen.getByText('Graph overview')
     expect(title.closest('[data-topbar-zone]')?.getAttribute('data-topbar-zone')).toBe('title')

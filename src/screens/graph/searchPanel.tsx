@@ -78,13 +78,8 @@ function ResultButton({
           className="h-2 w-2 shrink-0 rounded-full"
           style={{ backgroundColor: `var(--node-${type})` }}
         />
-        <HoverTooltipText
-          text={title}
-          className="flex-1 text-[12px] font-medium text-ink"
-        />
-        {obsolete && (
-          <span className="shrink-0 text-[10px] font-medium text-copper">Obsolete</span>
-        )}
+        <HoverTooltipText text={title} className="flex-1 text-[12px] font-medium text-ink" />
+        {obsolete && <span className="shrink-0 text-[10px] font-medium text-copper">Obsolete</span>}
         <span className="shrink-0 text-[10px] text-muted-dark normal-case">{meta}</span>
       </button>
     </li>
