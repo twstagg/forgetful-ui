@@ -6,7 +6,6 @@ import { OutOfRangePanel } from '../../components/OutOfRangePanel'
 import { PaginationBar } from '../../components/PaginationBar'
 import { PlanCreateForm } from '../../components/PlanWrite'
 import { ProjectSelectView } from '../../components/ProjectSelect'
-import { TaskCreateForm } from '../../components/TaskWrite'
 import { useApiData } from '../../hooks/useApiData'
 import { useProjectOptions } from '../../hooks/useProjectOptions'
 import { useWriteMode } from '../../hooks/useWriteMode'
@@ -25,7 +24,6 @@ export function PlansList({
   retryCapabilities,
   writesAdvertised = false,
   onRecordCreated,
-  newTaskPlanId,
 }: {
   route: PlansRoute
   canRead: boolean
@@ -33,11 +31,9 @@ export function PlansList({
   retryCapabilities: () => void
   writesAdvertised?: boolean
   onRecordCreated?: RecordCreatedHandler
-  newTaskPlanId?: number | null
 }) {
   const writeModeList = useWriteMode(writesAdvertised)
   const [showCreate, setShowCreate] = useState(false)
-  const [showTaskCreate, setShowTaskCreate] = useState(false)
   const projectsQuery = useProjectOptions(canRead)
   const projects = projectsQuery.state.status === 'ready' ? projectsQuery.state.data.projects : []
   const projectNameFor = (projectId: number): string =>
@@ -79,26 +75,6 @@ export function PlansList({
             Plans
           </h2>
         </div>
-        {writeModeList &&
-          showTaskCreate &&
-          newTaskPlanId !== null &&
-          newTaskPlanId !== undefined && (
-            <div className="border-b border-line px-3 py-2.5">
-              <TaskCreateForm
-                planId={newTaskPlanId}
-                onCreated={(result) => {
-                  setShowTaskCreate(false)
-                  window.dispatchEvent(
-                    new CustomEvent('forgetful-ui:plan-tasks-refresh', {
-                      detail: { planId: newTaskPlanId },
-                    }),
-                  )
-                  onRecordCreated?.('task', result.id, result.title)
-                }}
-                onWriteRefused={() => undefined}
-              />
-            </div>
-          )}
         {writeModeList && showCreate && (
           <div className="border-b border-line px-3 py-2.5">
             <PlanCreateForm
@@ -176,20 +152,9 @@ export function PlansList({
           }
           trailing={
             writeModeList && !showCreate ? (
-              <span className="flex items-center gap-1.5">
-                {newTaskPlanId !== null && newTaskPlanId !== undefined && !showTaskCreate && (
-                  <button
-                    type="button"
-                    className="btn-compact"
-                    onClick={() => setShowTaskCreate(true)}
-                  >
-                    New task
-                  </button>
-                )}
-                <button type="button" className="btn-compact" onClick={() => setShowCreate(true)}>
-                  New plan
-                </button>
-              </span>
+              <button type="button" className="btn-compact" onClick={() => setShowCreate(true)}>
+                New plan
+              </button>
             ) : null
           }
         />

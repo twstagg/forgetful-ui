@@ -11,14 +11,12 @@ export default function PlansScreen({
   retryCapabilities,
   writesAdvertised = false,
   onRecordCreated,
-  newTaskPlanId,
 }: {
   route: PlansRoute
   capabilities: CapabilityState
   retryCapabilities: () => void
   writesAdvertised?: boolean
   onRecordCreated?: RecordCreatedHandler
-  newTaskPlanId?: number | null
 }) {
   const planning = featureState(capabilities, 'planning')
   const canRead = planning === 'enabled' || planning === 'unknown'
@@ -49,7 +47,6 @@ export default function PlansScreen({
         retryCapabilities={retryCapabilities}
         writesAdvertised={writesAdvertised}
         onRecordCreated={onRecordCreated}
-        newTaskPlanId={newTaskPlanId}
       />
     </>
   )
