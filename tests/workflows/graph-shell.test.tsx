@@ -739,6 +739,26 @@ describe('timeline overlay', () => {
     expect(search).toHaveAttribute('title', 'Search title, content, context')
   })
 
+  it('node detail header is a single type-aware heading with no duplicate badge or Open-in action', async () => {
+    const user = userEvent.setup()
+    window.history.replaceState(null, '', '/#/graph')
+    installFetchStub(shellRoutes(false, false, true))
+    render(<App />)
+    await user.click(await screen.findByRole('button', { name: /Memory 1/ }))
+    expect(await screen.findByRole('heading', { name: 'Memory detail' })).toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: 'Node detail' })).not.toBeInTheDocument()
+    // No eyebrow repetition of the heading inside the body, no type
+    // badge chip, and no Open-in action duplicating Focus neighbourhood.
+    expect(screen.queryByText('Memory detail', { selector: 'p' })).not.toBeInTheDocument()
+    expect(
+      [...document.querySelectorAll('#detail-surface span')].some(
+        (el) => el.textContent?.trim() === 'Memory',
+      ),
+    ).toBe(false)
+    expect(screen.queryByRole('link', { name: 'Open in Memories' })).not.toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Focus neighbourhood' })).toBeInTheDocument()
+  })
+
   it('shows created, updated and deleted live writes in the graph without a reload', async () => {
     const eventSource = installEventSourceMock()
     window.history.replaceState(null, '', '/#/graph')

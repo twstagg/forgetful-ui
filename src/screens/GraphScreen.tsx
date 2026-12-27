@@ -353,16 +353,15 @@ function GraphShellOverview({
     layout.inViewOpen && (!isMobile || mobileOpened.inView) && !(sheetLayout && leftSurfaceVisible)
   const effectiveStreamOpen =
     layout.streamOpen && (!isMobile || mobileOpened.stream || route.streamOpen)
+  const detailType =
+    effectiveNode?.type ??
+    focus?.type ??
+    (urlDetail.nodeId !== null ? (parseGraphNodeId(urlDetail.nodeId)?.type ?? null) : null)
   const detailTitle = sessionInspectorActive
     ? 'Session detail'
-    : effectiveNode?.type === 'task' || (effectiveNode === null && route.focus?.type === 'task')
-      ? 'Task detail'
-      : effectiveNode?.type === 'plan' || (effectiveNode === null && route.focus?.type === 'plan')
-        ? 'Plan detail'
-        : effectiveNode?.type === 'entity' ||
-            (effectiveNode === null && route.focus?.type === 'entity')
-          ? 'Entity detail'
-          : 'Node detail'
+    : detailType !== null
+      ? `${nodeTypeLabel(detailType)} detail`
+      : 'Node detail'
   const { entitySummaries, onListSummaries } = useEntitySummaries(merge.mergedNodes)
 
   const closeDetail = useCloseDetail({
@@ -539,8 +538,7 @@ function GraphShellOverview({
         boardPlanId: null,
         browser: 'plans',
         browserId: boardPlanId,
-        browserIdRaw:
-          boardPlanId !== null ? directBrowserIdRaw('plan', boardPlanId) : undefined,
+        browserIdRaw: boardPlanId !== null ? directBrowserIdRaw('plan', boardPlanId) : undefined,
         planAnchorId: null,
       }),
     )

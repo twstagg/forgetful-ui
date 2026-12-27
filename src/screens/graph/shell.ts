@@ -153,7 +153,7 @@ export function useBrowserSelect({
     const parsed = parseGraphNodeId(params.get('node') ?? '')
     if (parsed === null) return
     // A cross-link to the record already showing in the detail
-    // surface ('Open in Entities' and kin) navigates normally
+    // surface (record links) navigates normally
     // instead of toggling its own selection off.
     if (selectedRef?.current?.id === `${parsed.type}_${parsed.id}`) return
     event.preventDefault()
