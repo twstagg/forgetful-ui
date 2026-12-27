@@ -187,6 +187,9 @@ describe('Task write mode', () => {
     render(<App />)
     const user = userEvent.setup()
     await user.click(await screen.findByRole('button', { name: 'Open task board' }))
+    // Creation lives in the plans browser now, not the board: close
+    // the plan detail to reveal the browser, then create from there.
+    await user.click(screen.getByRole('button', { name: 'Back to plans browser' }))
     await user.click(await screen.findByRole('button', { name: 'New task' }))
     await user.type(screen.getByLabelText('Title'), 'Created task')
     await user.type(screen.getByLabelText('Criteria (one per line)'), 'First criterion\nSecond')
