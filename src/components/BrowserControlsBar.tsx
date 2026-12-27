@@ -331,7 +331,11 @@ export function BrowserControlsBar({
               {activeSummary}
             </span>
           )}
-          <span ref={popoverWrapRef} className="relative inline-flex">
+          {/* The popover anchors to the bar container below (the
+              span itself is static), so it always spans exactly
+              the container width and its controls wrap inside it
+              instead of spilling past the column edge. */}
+          <span ref={popoverWrapRef} className="inline-flex">
             <button
               ref={toggleRef}
               type="button"
@@ -349,7 +353,7 @@ export function BrowserControlsBar({
               <div
                 role="dialog"
                 aria-label="Filters"
-                className="absolute right-0 top-full z-30 mt-1 flex min-w-[13rem] flex-col gap-2 rounded-md border border-line-dark bg-surface-raised p-3 shadow-lg"
+                className="absolute inset-x-0 top-full z-30 mt-1 flex max-w-full flex-wrap items-center gap-2 rounded-md border border-line-dark bg-surface-raised p-3 shadow-lg"
               >
                 {foldedControls.map((control) => (
                   <span
