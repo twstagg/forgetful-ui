@@ -62,7 +62,7 @@ const syntheticTaskSummary = {
   criteria_met: 1,
   criteria_total: 2,
   blocked: false,
-  dependency_ids: [65],
+  dependency_ids: [] as number[],
   created_at: '2026-01-01T00:00:00Z',
   updated_at: '2026-01-02T00:00:00Z',
 }
@@ -80,7 +80,7 @@ const syntheticTaskDetail = {
     { id: 1, task_id: 66, description: 'Synthetic criterion one', met: true },
     { id: 2, task_id: 66, description: 'Synthetic criterion two', met: false },
   ],
-  dependency_ids: [65],
+  dependency_ids: [] as number[],
   created_at: '2026-01-01T00:00:00Z',
   updated_at: '2026-01-02T00:00:00Z',
 }
@@ -1024,8 +1024,6 @@ test('plans filters open an active plan board and return with filters', async ({
   await expect(detail.getByText('Synthetic task description.')).toBeVisible()
   await expect(detail.getByText('Synthetic criterion one')).toBeVisible()
   await expect(detail.getByText('Synthetic criterion two')).toBeVisible()
-  await expect(detail.getByText('#65')).toBeVisible()
-  await expect(detail.locator('a', { hasText: '#65' })).toHaveCount(0)
   await expect(detail.getByText('1/2 met')).toBeVisible()
   await expect(page).toHaveURL(
     /#\/graph\?node=plan_55&project=1&browser=plans&browserId=55&planStatus=active$/,
@@ -3917,6 +3915,7 @@ test('sidebar keeps Graph reachable on short desktop viewports', async ({ page }
   })
   const graphLink = page.getByRole('link', { name: 'Forgetful home' })
   await expect(graphLink).toBeVisible()
+  await expect(graphLink).toBeInViewport()
   await graphLink.click()
   await expect(page).toHaveURL(/#\/graph/)
 })

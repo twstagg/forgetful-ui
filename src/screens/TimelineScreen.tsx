@@ -15,14 +15,21 @@ export interface TimelinePanelQuery {
 
 import {
   ACTIONS,
+  activityIdentityKey,
   EventRow,
   liveRowsAheadOfHistory,
-  seqSet,
   timelineEventKey,
 } from './timeline/eventRow'
 
 /** Default page size when the host does not fit rows to its height. */
 const DEFAULT_pageSize = 20
+
+type TimelineLiveOverlay = {
+  rows: ActivityStreamFrame[]
+  totalBoost: number
+}
+
+const emptyTimelineLiveOverlay = (): TimelineLiveOverlay => ({ rows: [], totalBoost: 0 })
 const ENTITY_TYPES = [
   'memory',
   'project',
@@ -73,8 +80,7 @@ export default function TimelineScreen({
 
   const [ownPaused] = useState(false)
   const [pendingLiveCount, setPendingLiveCount] = useState(0)
-  const [livePrepended, setLivePrepended] = useState<ActivityStreamFrame[]>([])
-  const [liveTotalBoost, setLiveTotalBoost] = useState(0)
+  const [liveState, setLiveState] = useState<TimelineLiveOverlay>(emptyTimelineLiveOverlay)
   const [catchUp, setCatchUp] = useState<{ events: ActivityEventRecord[]; total: number } | null>(
     null,
   )
@@ -102,18 +108,17 @@ export default function TimelineScreen({
 
   const eventsRef = useRef(events)
   eventsRef.current = events
-  const livePrependedRef = useRef(livePrepended)
-  livePrependedRef.current = livePrepended
+  const liveStateRef = useRef(liveState)
+  liveStateRef.current = liveState
   const routeKeyRef = useRef('')
   routeKeyRef.current = `${route.page}|${route.entityType ?? ''}|${route.action ?? ''}`
 
   const applyPage1Refresh = useCallback(
     (data: { events: ActivityEventRecord[]; total: number }, routeKey: string) => {
       if (routeKeyRef.current !== routeKey) return
-      const kept = liveRowsAheadOfHistory(livePrependedRef.current, data.events)
+      const kept = liveRowsAheadOfHistory(liveStateRef.current.rows, data.events)
       setCatchUp({ events: data.events, total: data.total })
-      setLivePrepended(kept)
-      setLiveTotalBoost(kept.length)
+      setLiveState({ rows: kept, totalBoost: kept.length })
     },
     [],
   )
@@ -140,8 +145,7 @@ export default function TimelineScreen({
     catchUpAbortRef.current?.abort()
     catchUpAbortRef.current = null
     setPendingLiveCount(0)
-    setLivePrepended([])
-    setLiveTotalBoost(0)
+    setLiveState(emptyTimelineLiveOverlay())
     setCatchUp(null)
   }, [route.page, route.entityType, route.action])
 
@@ -156,12 +160,16 @@ export default function TimelineScreen({
         setPendingLiveCount((count) => count + 1)
         return
       }
-      const knownSeqs = seqSet([...eventsRef.current, ...livePrependedRef.current])
-      if (knownSeqs.has(event.seq)) return
-      setLivePrepended((prev) => [event, ...prev])
-      setLiveTotalBoost((boost) => boost + 1)
+      const eventKey = activityIdentityKey(event)
+      const historyKeys = new Set(eventsRef.current.map((row) => activityIdentityKey(row)))
+      if (historyKeys.has(eventKey)) return
+      setLiveState((prev) => {
+        if (prev.rows.some((row) => activityIdentityKey(row) === eventKey)) return prev
+        const rows = [event, ...prev.rows].slice(0, pageSize)
+        return { rows, totalBoost: prev.totalBoost + 1 }
+      })
     },
-    [route.page, route.entityType, route.action],
+    [route.page, route.entityType, route.action, pageSize],
   )
 
   const handleGap = useCallback(() => {
@@ -178,7 +186,10 @@ export default function TimelineScreen({
   const handleSubscribe = useCallback(() => {
     if (route.page !== 1) return
     const routeKey = routeKeyRef.current
-    void fetchPage1Snapshot(routeKey).catch(() => {
+    catchUpAbortRef.current?.abort()
+    const controller = new AbortController()
+    catchUpAbortRef.current = controller
+    void fetchPage1Snapshot(routeKey, controller.signal).catch(() => {
       // Keep current rows if subscribe refresh fails.
     })
   }, [route.page, fetchPage1Snapshot])
@@ -234,13 +245,13 @@ export default function TimelineScreen({
 
   const renderedEvents = useMemo((): TimelineDisplayEvent[] => {
     if (route.page !== 1) return events
-    const seenSeqs = seqSet(events)
-    const extras = livePrepended.filter((item) => !seenSeqs.has(item.seq))
+    const historyKeys = new Set(events.map((item) => activityIdentityKey(item)))
+    const extras = liveState.rows.filter((item) => !historyKeys.has(activityIdentityKey(item)))
     const merged: TimelineDisplayEvent[] = [...extras, ...events]
     return merged.length > pageSize ? merged.slice(0, pageSize) : merged
-  }, [events, livePrepended, route.page, pageSize])
+  }, [events, liveState.rows, route.page, pageSize])
 
-  const renderedTotal = route.page === 1 ? total + liveTotalBoost : total
+  const renderedTotal = route.page === 1 ? total + liveState.totalBoost : total
   const totalPages = Math.max(1, Math.ceil(renderedTotal / pageSize))
   const pages = pageItems(route.page, totalPages)
 

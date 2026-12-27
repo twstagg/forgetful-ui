@@ -53,25 +53,32 @@ export function timelineEventKey(event: TimelineDisplayEvent): string {
   if ('id' in event && typeof event.id === 'number') {
     return `id-${event.id}`
   }
-  return `seq-${event.seq}`
+  const frame = event as ActivityStreamFrame
+  return `seq-${frame.seq}`
 }
 
-export function seqSet(rows: TimelineDisplayEvent[]): Set<number> {
-  const set = new Set<number>()
-  for (const row of rows) {
-    if ('seq' in row && typeof row.seq === 'number') {
-      set.add(row.seq)
-    }
-  }
-  return set
+export function createdAtMatchToken(createdAt: string | undefined): string | number {
+  if (!createdAt) return ''
+  const parsed = Date.parse(createdAt)
+  return Number.isNaN(parsed) ? createdAt : parsed
+}
+
+export function activityIdentityKey(event: {
+  entity_type: string
+  entity_id: number
+  action: string
+  created_at?: string
+}): string {
+  const when = createdAtMatchToken(event.created_at)
+  return `${event.entity_type}\u0000${event.entity_id}\u0000${event.action}\u0000${when}`
 }
 
 export function liveRowsAheadOfHistory(
   live: ActivityStreamFrame[],
   history: ActivityEventRecord[],
 ): ActivityStreamFrame[] {
-  const historySeqs = seqSet(history)
-  return live.filter((frame) => !historySeqs.has(frame.seq))
+  const historyKeys = new Set(history.map((row) => activityIdentityKey(row)))
+  return live.filter((frame) => !historyKeys.has(activityIdentityKey(frame)))
 }
 
 export function eventLink(event: TimelineDisplayEvent): { href: string; label: string } | null {
