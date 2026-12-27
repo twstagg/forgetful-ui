@@ -1,4 +1,4 @@
-import { render, screen, within } from '@testing-library/react'
+import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it } from 'vitest'
 import App from '../../src/App'
@@ -18,6 +18,7 @@ import {
 } from '../../src/lib/planDependencyGraph'
 import { navigate, parseRoute, plansHref } from '../../src/router'
 import { PlanBoardSection } from '../../src/screens/plans/board'
+import { installEventSourceMock } from '../helpers/eventSourceMock'
 import { installFetchStub, jsonResponse } from '../helpers/fetchStub'
 import { sampleSvgPathPoints } from '../helpers/svgPathSample'
 import { project } from '../helpers/synthetic'
@@ -867,11 +868,8 @@ describe('a task can always reach its plan (B4 item one)', () => {
     // 5s test budget is not the behaviour under test.
   }, 20_000)
 
-  it('an open board refetches plan and tasks when live activity bumps its refresh key', async () => {
-    let taskTitle = 'Mid task'
-    let planFetches = 0
-    let taskFetches = 0
-    installFetchStub([
+  function installStreamingBoardStub(counters: { tasks: number }) {
+    return installFetchStub([
       { match: '/health', handler: () => jsonResponse({ status: 'healthy' }) },
       {
         match: '/api/v1/auth/info',
@@ -882,71 +880,159 @@ describe('a task can always reach its plan (B4 item one)', () => {
         handler: () =>
           jsonResponse({
             schema_version: 1,
-            capabilities: { planning: true, skills: false, files: false, activity_stream: false },
+            capabilities: { planning: true, skills: true, files: true, activity_stream: true },
+          }),
+      },
+      {
+        match: '/api/v1/projects',
+        handler: () => jsonResponse({ projects: [project(7, 'Synthetic project')], total: 1 }),
+      },
+      {
+        match: '/api/v1/projects/7',
+        handler: () => jsonResponse(project(7, 'Synthetic project')),
+      },
+      {
+        match: '/api/v1/graph',
+        handler: () =>
+          jsonResponse({
+            nodes: [planNode, taskNode],
+            edges: [{ id: 'e1', source: 'plan_55', target: 'task_66', type: 'plan_task' }],
+            meta,
+          }),
+      },
+      {
+        match: '/api/v1/graph/subgraph',
+        handler: () =>
+          jsonResponse({
+            nodes: [taskNode, planNode],
+            edges: [{ id: 'e1', source: 'plan_55', target: 'task_66', type: 'plan_task' }],
+            meta: {
+              center_node_id: 'task_66',
+              depth: 1,
+              node_types: ['plan', 'task'],
+              max_nodes: 100,
+              edge_count: 1,
+              truncated: false,
+            },
+          }),
+      },
+      {
+        match: '/api/v1/plans',
+        handler: () =>
+          jsonResponse({
+            plans: [
+              {
+                id: 55,
+                title: 'Dependency plan',
+                project_id: 7,
+                goal: 'Plan goal',
+                status: 'active',
+                task_count: 1,
+              },
+            ],
+            total: 1,
+            limit: 20,
+            offset: 0,
           }),
       },
       {
         match: '/api/v1/plans/55',
-        handler: () => {
-          planFetches += 1
-          return jsonResponse({
+        handler: () =>
+          jsonResponse({
             id: 55,
             title: 'Dependency plan',
             project_id: 7,
             goal: 'Plan goal',
             status: 'active',
             task_count: 1,
-          })
-        },
+          }),
       },
       {
         match: '/api/v1/tasks',
         handler: () => {
-          taskFetches += 1
+          counters.tasks += 1
           return jsonResponse({
-            tasks: [{ id: 66, plan_id: 55, title: taskTitle, state: 'doing', dependency_ids: [] }],
+            tasks: [
+              {
+                id: 66,
+                plan_id: 55,
+                title: 'Mid task',
+                state: 'doing',
+                dependency_ids: [],
+              },
+            ],
             total: 1,
             limit: 100,
             offset: 0,
           })
         },
       },
+      {
+        match: /\/api\/v1\/tasks\/\d+$/,
+        handler: () =>
+          jsonResponse({
+            id: 66,
+            plan_id: 55,
+            title: 'Mid task',
+            state: 'doing',
+            dependency_ids: [],
+            criteria: [],
+          }),
+      },
     ])
-    const route = {
-      kind: 'plans' as const,
-      page: 1,
-      planId: 55,
-      taskId: null,
-      projectId: null,
-      status: null,
-      view: 'board' as const,
-    }
-    const { rerender } = render(
-      <PlanBoardSection
-        route={route}
-        planId={55}
-        canRead={true}
-        liveRefreshKey={0}
-        onSelectTask={() => undefined}
-      />,
+  }
+
+  async function openBoardWithStream() {
+    window.history.replaceState(null, '', '/#/graph?browser=plans&types=memory,project,plan,task')
+    const eventSource = installEventSourceMock()
+    const counters = { tasks: 0 }
+    installStreamingBoardStub(counters)
+    const user = userEvent.setup()
+    render(<App />)
+    await user.click(await screen.findByRole('link', { name: /Dependency plan/ }))
+    await user.click(await screen.findByRole('button', { name: 'Open task board' }))
+    await screen.findByRole('button', { name: /Mid task/ })
+    await waitFor(() => expect(eventSource.instances.length).toBeGreaterThan(0))
+    return { counters, source: eventSource.last() as NonNullable<ReturnType<ReturnType<typeof installEventSourceMock>['last']>> }
+  }
+
+  it('an open board makes no periodic tasks requests while the stream is connected', async () => {
+    const { counters, source } = await openBoardWithStream()
+    const settled = counters.tasks
+    // Access (non-mutation) frames and idle time must not refetch:
+    // the board follows the stream, it does not poll.
+    source.dispatch(
+      'activity',
+      JSON.stringify({ seq: 1, entity_type: 'task', entity_id: 66, action: 'read' }),
     )
-    expect(await screen.findByRole('button', { name: /Mid task/ })).toBeInTheDocument()
-    const plansBefore = planFetches
-    const tasksBefore = taskFetches
-    taskTitle = 'Mid task renamed by live activity'
-    rerender(
-      <PlanBoardSection
-        route={route}
-        planId={55}
-        canRead={true}
-        liveRefreshKey={1}
-        onSelectTask={() => undefined}
-      />,
+    source.dispatch(
+      'activity',
+      JSON.stringify({ seq: 2, entity_type: 'memory', entity_id: 101, action: 'read' }),
     )
-    expect(
-      await screen.findByRole('button', { name: /renamed by live activity/ }),
-    ).toBeInTheDocument()
-    expect(planFetches).toBeGreaterThan(plansBefore)
-    expect(taskFetches).toBeGreaterThan(tasksBefore)
+    await new Promise((resolve) => setTimeout(resolve, 2600))
+    expect(counters.tasks).toBe(settled)
+  })
+
+  it('a stream task update moves the card on the open board without refetching tasks', async () => {
+    const { counters, source } = await openBoardWithStream()
+    const settled = counters.tasks
+    source.dispatch(
+      'activity',
+      JSON.stringify({
+        seq: 3,
+        entity_type: 'task',
+        entity_id: 66,
+        action: 'updated',
+        snapshot: { id: 66, plan_id: 55, title: 'Mid task', state: 'done' },
+      }),
+    )
+    const doneColumn = await screen.findByRole('region', { name: 'Done' }).catch(async () => {
+      // TaskColumn sections are labelled by their heading ids; fall
+      // back to finding the card under the Done heading's section.
+      const heading = await screen.findByRole('heading', { name: 'Done' })
+      return heading.closest('section') as HTMLElement
+    })
+    await waitFor(() => expect(within(doneColumn as HTMLElement).getByRole('button', { name: /Mid task/ })).toBeInTheDocument())
+    expect(counters.tasks).toBe(settled)
   })
 })
