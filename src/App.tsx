@@ -20,6 +20,7 @@ const CodeScreen = lazy(() => import('./screens/CodeScreen'))
 const FilesScreen = lazy(() => import('./screens/FilesScreen'))
 const SkillsScreen = lazy(() => import('./screens/SkillsScreen'))
 const EntitiesScreen = lazy(() => import('./screens/EntitiesScreen'))
+const SearchScreen = lazy(() => import('./screens/SearchScreen'))
 const TimelineScreen = lazy(() => import('./screens/TimelineScreen'))
 const SessionsScreen = lazy(() => import('./screens/SessionsScreen'))
 
@@ -29,6 +30,12 @@ function screenDetails(route: ReturnType<typeof useHashRoute>): {
 } {
   if (route.kind === 'dashboard') {
     return { title: 'Dashboard', subtitle: 'Workspace overview' }
+  }
+  if (route.kind === 'search') {
+    return {
+      title: 'Search',
+      subtitle: route.q ? `Results for “${route.q}”` : 'Memories and entities',
+    }
   }
   if (route.kind === 'projects') {
     return {
@@ -302,7 +309,22 @@ export default function App() {
             </Suspense>
           ) : route.kind === 'entities' ? (
             <Suspense fallback={<ScreenFallback />}>
-              <EntitiesScreen route={route} writesAdvertised={writesAdvertised} />
+              <EntitiesScreen
+                route={route}
+                forgetfulVersion={
+                  connection.status === 'online' ? connection.forgetfulVersion : null
+                }
+                writesAdvertised={writesAdvertised}
+              />
+            </Suspense>
+          ) : route.kind === 'search' ? (
+            <Suspense fallback={<ScreenFallback />}>
+              <SearchScreen
+                route={route}
+                forgetfulVersion={
+                  connection.status === 'online' ? connection.forgetfulVersion : null
+                }
+              />
             </Suspense>
           ) : route.kind === 'sessions' ? (
             <Suspense fallback={<ScreenFallback />}>
