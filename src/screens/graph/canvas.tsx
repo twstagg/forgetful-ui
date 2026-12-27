@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useRef } from 'react'
+import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import type { GraphNodeRecord, GraphNodeType, SubgraphEdge } from '../../api/types'
 import { EmptyPanel, ErrorPanel } from '../../components/Feedback'
 import { CompressIcon, XIcon } from '../../components/Icons'
@@ -46,6 +46,8 @@ export function GraphCanvasPanel({
   depth,
   accessHighlightId = null,
   onNodeFocusGesture,
+  layoutFrozen = false,
+  spreadActive = false,
 }: {
   nodes: GraphNodeRecord[]
   edges: SubgraphEdge[]
@@ -58,6 +60,8 @@ export function GraphCanvasPanel({
   depth?: number
   accessHighlightId?: string | null
   onNodeFocusGesture?: (id: string, gesture: 'focus' | 'queue') => void
+  layoutFrozen?: boolean
+  spreadActive?: boolean
 }) {
   return (
     <div className="absolute inset-0" aria-busy={loading || undefined}>
@@ -83,6 +87,8 @@ export function GraphCanvasPanel({
           depth={depth}
           accessHighlightId={accessHighlightId}
           onNodeFocusGesture={onNodeFocusGesture}
+          layoutFrozen={layoutFrozen}
+          spreadActive={spreadActive}
         />
       </Suspense>
       {loading && (
@@ -722,6 +728,11 @@ export function GraphBoardSection({
   const boardEclipsed =
     boardPlanId !== null && boardPlanId !== undefined && resolvedBoardMode !== 'stacked'
   const primary = primaryFocus(route)
+  // Canvas layout modes: freeze pins every node where it is;
+  // spread pulls projects into lobes. Both live here so the
+  // top-bar buttons and the canvas share one state.
+  const [layoutFrozen, setLayoutFrozen] = useState(false)
+  const [layoutSpread, setLayoutSpread] = useState(false)
   return (
     <section aria-label="Graph canvas" className="relative flex min-h-0 flex-1 flex-col">
       <div className="relative min-h-0 flex-1">
@@ -751,6 +762,10 @@ export function GraphBoardSection({
               theme={theme}
               onToggleTheme={onToggleTheme}
               loadLocked={graphLoading}
+              layoutFrozen={layoutFrozen}
+              layoutSpread={layoutSpread}
+              onToggleLayoutFreeze={() => setLayoutFrozen((value) => !value)}
+              onToggleLayoutSpread={() => setLayoutSpread((value) => !value)}
               streamOpen={effectiveStreamOpen ?? layout.streamOpen}
               inViewOpen={effectiveInViewOpen}
               onToggleStreamPanel={onToggleStreamPanel}
@@ -775,6 +790,8 @@ export function GraphBoardSection({
               loading={graphLoading}
               accessHighlightId={accessHighlightId}
               onNodeFocusGesture={onNodeFocusGesture}
+              layoutFrozen={layoutFrozen}
+              spreadActive={layoutSpread}
               depth={route.depth}
             />
           </div>
