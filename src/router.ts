@@ -215,6 +215,20 @@ function optionalPositiveInt(value: string | null): number | null {
   return Number.isInteger(parsed) && parsed > 0 ? parsed : null
 }
 
+/**
+ * Numeric id for a browserId parameter, typed (`plan_55`) or bare
+ * (`55`): direct selections write the typed form for the
+ * plan/task pair ( whose numeric ids collide across collections),
+ * and consumers of the numeric id keep working either way.
+ */
+function browserIdNumber(value: string | null): number | null {
+  if (value === null) return null
+  const parsed = optionalPositiveInt(value)
+  if (parsed !== null) return parsed
+  const typed = /^([a-z_]+)_(\d+)$/.exec(value)
+  return typed ? optionalPositiveInt(typed[2] ?? null) : null
+}
+
 function paramsOf(query: string): URLSearchParams {
   return new URLSearchParams(query)
 }
@@ -353,7 +367,7 @@ function graphRouteFromParams(params: URLSearchParams, query: string): GraphRout
     budget: graphNodeBudgetFromParam(params.get('budget')),
     invalidBudgetParam: invalidGraphBudgetParam(params.get('budget')),
     browser: graphBrowserFromParam(params.get('browser')),
-    browserId: optionalPositiveInt(params.get('browserId')),
+    browserId: browserIdNumber(params.get('browserId')),
     browserIdRaw: params.get('browserId'),
     planAnchorId: optionalPositiveInt(params.get('planAnchor')),
     projectStatus: textParam(params, 'projectStatus'),

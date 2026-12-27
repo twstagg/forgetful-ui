@@ -18,6 +18,7 @@ import {
 import { useFocusedGraph, useOverviewGraph } from './graph/data'
 import { ActivityStreamProvider, useMergedGraph, useNodeDetail } from './graph/patching'
 import {
+  directBrowserIdRaw,
   selectedPlanTaskFor,
   useBareBrowserIdProbe,
   useBrowserSelect,
@@ -498,7 +499,12 @@ function GraphShellOverview({
       if (merge.mergedNodes.some((node) => node.id === nodeId)) {
         selectNode(nodeId)
         pushNavigate(
-          graphRouteHref(route, { browser: 'plans', browserId: planId, planAnchorId: null }),
+          graphRouteHref(route, {
+            browser: 'plans',
+            browserId: planId,
+            browserIdRaw: directBrowserIdRaw('plan', planId),
+            planAnchorId: null,
+          }),
         )
       } else {
         // Back to the plan is selection, not focus: fetch-level select
@@ -533,6 +539,8 @@ function GraphShellOverview({
         boardPlanId: null,
         browser: 'plans',
         browserId: boardPlanId,
+        browserIdRaw:
+          boardPlanId !== null ? directBrowserIdRaw('plan', boardPlanId) : undefined,
         planAnchorId: null,
       }),
     )
@@ -591,6 +599,7 @@ function GraphShellOverview({
       graphRouteHref(route, {
         browser: browserTypeForNodeType(focus.type),
         browserId: focus.id,
+        browserIdRaw: directBrowserIdRaw(focus.type, focus.id),
         ...(focus.type === 'task'
           ? {
               planAnchorId:
@@ -624,6 +633,7 @@ function GraphShellOverview({
             ...(refocus ? { focus: { type: parsed.type, id: parsed.id } } : {}),
             browser: browserTypeForNodeType(parsed.type),
             browserId: parsed.id,
+            browserIdRaw: directBrowserIdRaw(parsed.type, parsed.id),
             // A task selection carries its plan as the anchor, so a
             // reload can tell task <id> from plan <id> with no
             // in-session context.

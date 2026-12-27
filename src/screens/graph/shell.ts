@@ -67,6 +67,7 @@ export function useBrowserSelect({
             graphRouteHref(route, {
               browser: browserTypeForNodeType(type),
               browserId: id,
+              browserIdRaw: directBrowserIdRaw(type, id),
               // A task selection carries its plan as the anchor, so a
               // reload can tell task <id> from plan <id> with no
               // in-session context.
@@ -173,7 +174,11 @@ export function useBrowserSelect({
       const revealCreated = () => {
         selectNode(nodeId)
         pushNavigate(
-          graphRouteHref(route, { browser: browserTypeForNodeType(type), browserId: id }),
+          graphRouteHref(route, {
+            browser: browserTypeForNodeType(type),
+            browserId: id,
+            browserIdRaw: directBrowserIdRaw(type, id),
+          }),
         )
       }
       if (merge.mergedNodes.some((node) => node.id === nodeId)) {
@@ -253,6 +258,19 @@ const NODE_TYPE_PREFIXES: Record<string, GraphNodeType> = {
 }
 
 /**
+ * The browserId to write for a DIRECT selection (canvas click,
+ * in-view row, browser row): the record's type is known there, so
+ * plan/task selections write the typed form (`plan_55`) and resolve
+ * straight to that record even when a plan and a task share the
+ * numeric id. Every other type writes the plain numeric form, as
+ * before. Bare numeric links (no type) keep the disambiguation
+ * prompt — ambiguity is a property of the link, not of the click.
+ */
+export function directBrowserIdRaw(type: GraphNodeType, id: number): string {
+  return type === 'plan' || type === 'task' ? `${type}_${id}` : String(id)
+}
+
+/**
  * Resolve the addressed detail (browserId) to a graph node, or to
  * an explicit mismatch message. A bare numeric id cannot be routed
  * on its own: with a browser parameter the collection types it;
@@ -292,6 +310,16 @@ export function resolveUrlDetail(
   const typed = /^([a-z_]+)_(\d+)$/.exec(raw)
   if (typed !== null) {
     const askedType = NODE_TYPE_PREFIXES[typed[1] ?? ''] ?? null
+    // The plans collection hosts both plans and tasks: a typed
+    // plan/task id names its record exactly, so it resolves
+    // straight to that detail and is never ambiguous, even when
+    // a plan and a task share the numeric id in this view.
+    if (
+      expected === 'plan' &&
+      (askedType === 'plan' || askedType === 'task')
+    ) {
+      return { nodeId: raw, mismatch: null }
+    }
     if (expected !== null && askedType !== expected) {
       const askedLabel = askedType !== null ? nodeTypeLabel(askedType).toLowerCase() : 'untyped'
       return {
