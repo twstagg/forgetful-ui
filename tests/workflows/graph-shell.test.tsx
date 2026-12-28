@@ -2060,3 +2060,57 @@ describe('live updates switch, focus detail affordance and panel chrome', () => 
     expect(await screen.findByRole('heading', { name: 'Synthetic memory 101' })).toBeInTheDocument()
   })
 })
+
+describe('stage-2 chrome behaviours', () => {
+  it('hides canvas annotations while the task board eclipses the canvas', async () => {
+    window.history.replaceState(
+      null,
+      '',
+      '/#/graph?node=plan_55&browser=plans&browserId=55&board=55',
+    )
+    installFetchStub(shellRoutes(false, false, false))
+    render(<App />)
+    expect(await screen.findByRole('region', { name: 'Task board' })).toBeInTheDocument()
+    // The canvas host carries the annotation-hidden marker while eclipsed,
+    // so no node labels or focused-node rings paint over the board.
+    await waitFor(() =>
+      expect(document.querySelector('[data-hide-annotations="true"]')).not.toBeNull(),
+    )
+  })
+
+  it('advertises no Esc instruction in the board header', async () => {
+    window.history.replaceState(
+      null,
+      '',
+      '/#/graph?node=plan_55&browser=plans&browserId=55&board=55',
+    )
+    installFetchStub(shellRoutes(false, false, false))
+    render(<App />)
+    expect(await screen.findByRole('region', { name: 'Task board' })).toBeInTheDocument()
+    expect(screen.queryByText('Esc to close')).toBeNull()
+    expect(document.body.textContent).not.toContain('Esc to close')
+  })
+
+  it('Escape closes the most recently opened surface first', async () => {
+    Object.defineProperty(window, 'innerWidth', { value: 1600, configurable: true })
+    const user = userEvent.setup()
+    window.history.replaceState(null, '', '/#/graph')
+    installFetchStub(shellRoutes(false, false, true))
+    render(<App />)
+    await screen.findByRole('region', { name: 'Graph canvas' })
+    // Open the activity stream first.
+    await user.click(await screen.findByRole('button', { name: 'Toggle activity stream panel' }))
+    expect(await screen.findByText('No activity events')).toBeInTheDocument()
+    // Then open the memories browser and select a row: the detail surface
+    // is now the most recently opened surface.
+    await user.click(screen.getByRole('button', { name: 'Toggle Memories panel' }))
+    await user.click(await screen.findByRole('link', { name: 'Synthetic memory 1' }))
+    expect(await screen.findByRole('heading', { name: 'Synthetic memory 1' })).toBeInTheDocument()
+    await user.keyboard('{Escape}')
+    // Escape dismisses the detail (most recent), not the stream.
+    await waitFor(() =>
+      expect(screen.queryByRole('heading', { name: 'Synthetic memory 1' })).not.toBeInTheDocument(),
+    )
+    expect(screen.getByText('No activity events')).toBeInTheDocument()
+  }, 15000)
+})
