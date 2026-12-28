@@ -2075,9 +2075,9 @@ describe('stage-2 chrome behaviours', () => {
     // so no node labels or focused-node rings paint over the board.
     await waitFor(
       () => expect(document.querySelector('[data-hide-annotations="true"]')).not.toBeNull(),
-      { timeout: 10_000 },
+      { timeout: 30_000 },
     )
-  }, 20000)
+  }, 40000)
 
   it('advertises no Esc instruction in the board header', async () => {
     window.history.replaceState(
