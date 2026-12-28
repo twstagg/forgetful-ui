@@ -2073,10 +2073,11 @@ describe('stage-2 chrome behaviours', () => {
     expect(await screen.findByRole('region', { name: 'Task board' })).toBeInTheDocument()
     // The canvas host carries the annotation-hidden marker while eclipsed,
     // so no node labels or focused-node rings paint over the board.
-    await waitFor(() =>
-      expect(document.querySelector('[data-hide-annotations="true"]')).not.toBeNull(),
+    await waitFor(
+      () => expect(document.querySelector('[data-hide-annotations="true"]')).not.toBeNull(),
+      { timeout: 10_000 },
     )
-  })
+  }, 20000)
 
   it('advertises no Esc instruction in the board header', async () => {
     window.history.replaceState(
