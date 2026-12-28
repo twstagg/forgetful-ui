@@ -1,5 +1,5 @@
 import type { ReactHTMLElement } from 'react'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { ForceGraphMethods } from 'react-force-graph-2d'
 import ForceGraph2D from 'react-force-graph-2d'
 import type { GraphNodeRecord, SubgraphEdge } from '../api/types'
@@ -8,12 +8,17 @@ import { nodeColorFor } from '../lib/graphStyle'
 import {
   boundsExceedView,
   computeLayoutPositions,
+  debunchPushes,
   fitZoomForBounds,
+  frozenDragDelta,
+  frozenDragPullFactors,
+  frozenDragPullPositions,
   graphBounds,
   type LayoutLinkInput,
   type LayoutNodeInput,
   PROJECT_GRAVITY_STRENGTH,
   PROJECT_RING_STRENGTH,
+  refinePlacementMode,
 } from './graphLayout'
 import {
   createGraphStore,
@@ -81,6 +86,10 @@ interface GraphCanvasProps {
    * rings or other annotations under it.
    */
   hideAnnotations?: boolean
+  /** Frozen layout: every node pinned at its current spot, simulation held. */
+  layoutFrozen?: boolean
+  /** Spread-by-project lobes active (live force, or applied placement while frozen). */
+  spreadActive?: boolean
 }
 
 const HIGHLIGHT = '#f6d7d6'
@@ -136,10 +145,11 @@ function computePositionsInWorker(
   nodesIn: LayoutNodeInput[],
   linksIn: LayoutLinkInput[],
   ticks?: number,
+  spread?: boolean,
 ): Promise<Map<string, { x: number; y: number }>> {
   const worker = getLayoutWorker()
   if (worker === null) {
-    return Promise.resolve(computeLayoutPositions(nodesIn, linksIn, ticks))
+    return Promise.resolve(computeLayoutPositions(nodesIn, linksIn, ticks, { spread }))
   }
   return new Promise((resolve) => {
     const finish = (positions?: Map<string, { x: number; y: number }>) => {
@@ -155,7 +165,7 @@ function computePositionsInWorker(
     const timer = window.setTimeout(() => finish(), 3000)
     worker.addEventListener('message', onMessage)
     worker.addEventListener('error', onError)
-    worker.postMessage({ nodes: nodesIn, links: linksIn, ticks })
+    worker.postMessage({ nodes: nodesIn, links: linksIn, ticks, spread })
   })
 }
 
@@ -172,6 +182,8 @@ export default function GraphCanvas({
   depth,
   accessHighlightId = null,
   hideAnnotations = false,
+  layoutFrozen = false,
+  spreadActive = false,
 }: GraphCanvasProps) {
   const dark = theme !== 'light'
   const highlight = dark ? HIGHLIGHT : '#9d2c3d'
@@ -232,6 +244,22 @@ export default function GraphCanvas({
   const lastWidenTargetRef = useRef<{ k: number; cx: number; cy: number } | null>(null)
   const loadingRef = useRef(loading)
   loadingRef.current = loading
+  const frozenRef = useRef(layoutFrozen)
+  frozenRef.current = layoutFrozen
+  const spreadActiveRef = useRef(spreadActive)
+  spreadActiveRef.current = spreadActive
+  const prevFrozenRef = useRef(false)
+  const prevSpreadRef = useRef(false)
+  // Frozen-drag gravitational pull: base positions captured when
+  // freeze engages (refreshed after spread placement and at each
+  // drag end), plus the active drag's neighbour factors.
+  const frozenSnapshotRef = useRef<Map<string, { x: number; y: number }> | null>(null)
+  const dragPullRef = useRef<{
+    id: string
+    factors: Map<string, number>
+    base: Map<string, { x: number; y: number }>
+    draggedBase: { x: number; y: number }
+  } | null>(null)
   const loadingFitDoneRef = useRef(false)
   const zoomRef = useRef(1)
   const [size, setSize] = useState({ width: 0, height: 0 })
@@ -383,11 +411,30 @@ export default function GraphCanvas({
             return source !== null && target !== null ? [{ source, target }] : []
           })
           const computed = await computePositionsInWorker(layoutNodes, layoutLinks, 80)
-          if (
-            loadingRef.current ||
-            loadSettleFitPendingRef.current ||
-            glideTargetsRef.current.size > 0
-          ) {
+          const placement = refinePlacementMode({
+            loading: loadingRef.current,
+            settlePending: loadSettleFitPendingRef.current,
+            frozen: frozenRef.current,
+            hasActiveGlide: glideTargetsRef.current.size > 0,
+          })
+          if (placement === 'arrivals-pinned') {
+            // Frozen: arrivals land at their computed spots and pin
+            // there; settled nodes were pinned inputs to the worker
+            // and are never written here, so nothing disturbs them.
+            let changed = false
+            for (const id of queued) {
+              const stored = store.nodeById.get(id)
+              const pos = computed.get(id)
+              if (stored && pos && !draggedIdsRef.current.has(id)) {
+                stored.x = pos.x
+                stored.y = pos.y
+                stored.fx = pos.x
+                stored.fy = pos.y
+                changed = true
+              }
+            }
+            if (changed) setDataVersion((value) => value + 1)
+          } else if (placement === 'glide') {
             // During load (and the settle window after the last
             // request, until the settled fit lands and the queued
             // refinements drain) arrivals glide to their refined
@@ -424,6 +471,53 @@ export default function GraphCanvas({
       }
     })()
   }
+  // Spread-by-project while frozen: compute the de-bunched arrangement
+  // off-thread (everyone free to move to their lobe), then place
+  // and pin every node there in one commit. Live spread is the
+  // projectSpread force below; this is its frozen twin.
+  const applySpreadPositions = useCallback(async (): Promise<void> => {
+    const store = storeRef.current
+    if (store.nodes.length === 0) return
+    const layoutNodes: LayoutNodeInput[] = store.nodes.map((node) => {
+      const id = String(node.id)
+      return {
+        id,
+        x: typeof node.x === 'number' ? node.x : undefined,
+        y: typeof node.y === 'number' ? node.y : undefined,
+        projectId: projectOfRef.current.get(id),
+        pinned: draggedIdsRef.current.has(id),
+      }
+    })
+    const layoutLinks: LayoutLinkInput[] = store.links.flatMap((link) => {
+      const source = endpointId(link.source)
+      const target = endpointId(link.target)
+      return source !== null && target !== null ? [{ source, target }] : []
+    })
+    const computed = await computePositionsInWorker(layoutNodes, layoutLinks, 160, true)
+    let changed = false
+    for (const node of store.nodes) {
+      const pos = computed.get(String(node.id))
+      if (pos && !draggedIdsRef.current.has(String(node.id))) {
+        node.x = pos.x
+        node.y = pos.y
+        node.fx = pos.x
+        node.fy = pos.y
+        changed = true
+      }
+    }
+    if (changed) {
+      setDataVersion((value) => value + 1)
+      if (frozenRef.current) {
+        frozenSnapshotRef.current = new Map(
+          store.nodes.flatMap((node) =>
+            typeof node.x === 'number' && typeof node.y === 'number'
+              ? [[String(node.id), { x: node.x, y: node.y }]]
+              : [],
+          ),
+        )
+      }
+    }
+  }, [])
   // Incremental fit: when the placed bounds spill outside the
   // view, glide the camera (zoom out only, centre easing toward
   // the bounds centre over a long transition) so growth reads as
@@ -604,7 +698,12 @@ export default function GraphCanvas({
       // one engine-stop fit frames it. No snapshot restore (that
       // instant jump fought the widen/settle tweens), no widen
       // restart, no per-commit reheat.
-      if (!settleReheatedRef.current && dataVersion > 0 && storeRef.current.nodes.length > 0) {
+      if (
+        !settleReheatedRef.current &&
+        !frozenRef.current &&
+        dataVersion > 0 &&
+        storeRef.current.nodes.length > 0
+      ) {
         settleReheatedRef.current = true
         graph.d3ReheatSimulation()
       }
@@ -635,7 +734,7 @@ export default function GraphCanvas({
     // Live simulation: each appended batch reheats once so arrivals
     // drift in under the same forces that settle a drag (and the
     // loading->loaded transition reheats once for the settle).
-    if (dataVersion > 0 && storeRef.current.nodes.length > 0) {
+    if (!frozenRef.current && dataVersion > 0 && storeRef.current.nodes.length > 0) {
       graph.d3ReheatSimulation()
     }
   }, [dataVersion, loading, centerId])
@@ -709,7 +808,104 @@ export default function GraphCanvas({
         },
       ),
     )
+    // Spread-by-project (de-bunching): while active, project
+    // centroids repel each other with strength proportional to
+    // their shared cross-links, so tightly-coupled projects get
+    // more room and cross-links fan out instead of criss-crossing.
+    // Inactive, this force is a no-op and the default
+    // ring/gravity arrangement holds.
+    graph.d3Force(
+      'projectDebunch',
+      Object.assign(
+        (alpha: number) => {
+          if (!spreadActiveRef.current) return
+          const projectOf = projectOfRef.current
+          const store = storeRef.current
+          const debunchNodes = store.nodes.flatMap((node) =>
+            typeof node.x === 'number' && typeof node.y === 'number'
+              ? [
+                  {
+                    id: String(node.id),
+                    x: node.x,
+                    y: node.y,
+                    projectId: projectOf.get(String(node.id)),
+                  },
+                ]
+              : [],
+          )
+          const debunchLinks = store.links.flatMap((link) => {
+            const source = endpointId(link.source)
+            const target = endpointId(link.target)
+            return source !== null && target !== null ? [{ source, target }] : []
+          })
+          const pushes = debunchPushes(debunchNodes, debunchLinks, alpha)
+          for (const node of store.nodes) {
+            const push = pushes.get(String(node.id))
+            if (!push) continue
+            node.vx = (node.vx ?? 0) + push.vx
+            node.vy = (node.vy ?? 0) + push.vy
+          }
+        },
+        { initialize: () => undefined },
+      ),
+    )
   }, [size.width, size.height])
+
+  // Freeze: pin every placed node at its current spot and stop the
+  // simulation's alpha, so nothing drifts or springs back; edges
+  // keep following because the link force still reads positions
+  // each tick and pinned nodes simply hold theirs. Dragging while
+  // frozen re-pins the dragged node at its release spot (see
+  // onNodeDragEnd). Resume clears every pin and reheats once so
+  // the graph relaxes from wherever it is. While frozen, spread
+  // applies its lobed arrangement as a placement (and pins it);
+  // while live, spread is the projectSpread force above.
+  useEffect(() => {
+    const graph = graphRef.current
+    if (layoutFrozen) {
+      prevFrozenRef.current = true
+      for (const node of storeRef.current.nodes) {
+        if (typeof node.x === 'number' && typeof node.y === 'number') {
+          node.fx = node.x
+          node.fy = node.y
+        }
+      }
+      frozenSnapshotRef.current = new Map(
+        storeRef.current.nodes.flatMap((node) =>
+          typeof node.x === 'number' && typeof node.y === 'number'
+            ? [[String(node.id), { x: node.x, y: node.y }]]
+            : [],
+        ),
+      )
+      const sim = (
+        graph as unknown as
+          | { d3Simulation?: () => { alpha?: (value: number) => unknown } }
+          | undefined
+      )?.d3Simulation?.()
+      sim?.alpha?.(0)
+      if (spreadActiveRef.current) void applySpreadPositions()
+      return
+    }
+    if (!prevFrozenRef.current) return
+    prevFrozenRef.current = false
+    for (const node of storeRef.current.nodes) {
+      node.fx = undefined
+      node.fy = undefined
+    }
+    if (graph && storeRef.current.nodes.length > 0) graph.d3ReheatSimulation()
+  }, [layoutFrozen, applySpreadPositions])
+
+  useEffect(() => {
+    const was = prevSpreadRef.current
+    prevSpreadRef.current = spreadActive
+    if (spreadActive === was) return
+    if (frozenRef.current) {
+      if (spreadActive) void applySpreadPositions()
+      return
+    }
+    const graph = graphRef.current
+    if (graph && storeRef.current.nodes.length > 0) graph.d3ReheatSimulation()
+  }, [spreadActive, applySpreadPositions])
 
   // Pan-on-select: a newly selected node is centred smoothly (zoom
   // A view-mode change is a new framing context: frame once on each
@@ -960,6 +1156,8 @@ export default function GraphCanvas({
           ? accessHighlightId
           : undefined
       }
+      data-layout-frozen={layoutFrozen || undefined}
+      data-layout-spread={spreadActive || undefined}
       onPointerLeave={() => setHoveredId(null)}
       onPointerDown={() => {
         // Locked while loading: the attempt changes nothing (no
@@ -1043,9 +1241,77 @@ export default function GraphCanvas({
           }
           linkDirectionalArrowRelPos={0.92}
           onNodeHover={(node) => setHoveredId(node ? String(node.id) : null)}
+          onNodeDrag={(node, translate) => {
+            if (!frozenRef.current) return
+            const id = String(node.id)
+            if (dragPullRef.current === null || dragPullRef.current.id !== id) {
+              const store = storeRef.current
+              const links = store.links.flatMap((link) => {
+                const source = endpointId(link.source)
+                const target = endpointId(link.target)
+                return source !== null && target !== null ? [{ source, target }] : []
+              })
+              const base =
+                frozenSnapshotRef.current ??
+                new Map(
+                  store.nodes.flatMap((n) =>
+                    typeof n.x === 'number' && typeof n.y === 'number'
+                      ? [[String(n.id), { x: n.x, y: n.y }]]
+                      : [],
+                  ),
+                )
+              dragPullRef.current = {
+                id,
+                factors: frozenDragPullFactors(id, links),
+                base,
+                draggedBase: base.get(id) ?? { x: translate.x, y: translate.y },
+              }
+            }
+            const drag = dragPullRef.current
+            // `translate` here is only the incremental step since
+            // the last drag event, not an absolute position; the
+            // drag vector comes from the node's own coordinates
+            // against its drag-start base, so pulled neighbours
+            // track the cursor (and reverse with it).
+            const pulled = frozenDragPullPositions(
+              drag.base,
+              drag.factors,
+              frozenDragDelta(
+                {
+                  x: typeof node.x === 'number' ? node.x : translate.x,
+                  y: typeof node.y === 'number' ? node.y : translate.y,
+                },
+                drag.draggedBase,
+              ),
+            )
+            for (const [neighbourId, pos] of pulled) {
+              const neighbour = storeRef.current.nodeById.get(neighbourId)
+              if (!neighbour) continue
+              neighbour.x = pos.x
+              neighbour.y = pos.y
+              neighbour.fx = pos.x
+              neighbour.fy = pos.y
+            }
+          }}
           onNodeDragEnd={(node) => {
             draggedIdsRef.current.add(String(node.id))
             lastDragEndAtRef.current = Date.now()
+            // Frozen drop: pin at the release spot so there is no
+            // spring-back when the library clears its drag pin.
+            if (frozenRef.current && typeof node.x === 'number' && typeof node.y === 'number') {
+              node.fx = node.x
+              node.fy = node.y
+              // The pull has landed: today's dragged arrangement is
+              // the base for the next drag.
+              frozenSnapshotRef.current = new Map(
+                storeRef.current.nodes.flatMap((n) =>
+                  typeof n.x === 'number' && typeof n.y === 'number'
+                    ? [[String(n.id), { x: n.x, y: n.y }]]
+                    : [],
+                ),
+              )
+            }
+            dragPullRef.current = null
           }}
           onNodeClick={(node, event) => {
             if (typeof node.id !== 'string') return
