@@ -666,7 +666,14 @@ export function useGraphEscapeStack({
               ? (planContextTask?.planId ?? route.planAnchorId)
               : null
           : null
-      const priority: GraphSurfaceKey[] = ['stream', 'detail', 'board', 'browser', 'inView', 'focus']
+      const priority: GraphSurfaceKey[] = [
+        'stream',
+        'detail',
+        'board',
+        'browser',
+        'inView',
+        'focus',
+      ]
       const open: GraphSurfaceKey[] = []
       if (layout.streamOpen) open.push('stream')
       if (leftView === 'detail' && detailVisible) open.push('detail')

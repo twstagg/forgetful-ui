@@ -396,7 +396,8 @@ function GraphShellOverview({
     if (layout.inViewOpen) touchSurface('inView')
   }, [layout.inViewOpen, touchSurface])
   useEffect(() => {
-    if (leftView === 'browser' && layout.leftOpen && browseCollection !== '') touchSurface('browser')
+    if (leftView === 'browser' && layout.leftOpen && browseCollection !== '')
+      touchSurface('browser')
   }, [leftView, layout.leftOpen, browseCollection, touchSurface])
   useEffect(() => {
     if (boardPlanId !== null) touchSurface('board')
